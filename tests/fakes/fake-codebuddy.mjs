@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 
 const HELP_TEXT = [
   '-p --print --output-format --add-dir --resume --model --effort',
@@ -86,13 +87,14 @@ const summary =
   `Status: DONE\ncodebuddy_model=${state.model} effort=${state.effort} ` +
   `perm_mode=${state.permissionMode} skip_perms=${state.skipPerms} ` +
   `disallowed=${state.disallowedTools.join(',') || 'none'} no_persist=${state.noPersist} ` +
-  `resumed=${Boolean(state.resume)} session=${sessionId}\nprompt_echo=${prompt}`;
-const events = ['init', 'status', 'usage_update'].map((subtype) => ({
+  `resumed=${Boolean(state.resume)} session=${sessionId} workspace=${state.workspace} ` +
+  `cwd=${process.cwd()}\nprompt_echo=${prompt}`;
+const systemEvents = ['init', 'status', 'usage_update'].map((subtype) => ({
   type: 'system',
   subtype,
   session_id: sessionId,
 }));
-events.push(
+const conversationEvents = [
   {
     type: 'assistant',
     session_id: sessionId,
@@ -121,15 +123,10 @@ events.push(
     type: 'assistant',
     session_id: sessionId,
     message: { content: [{ type: 'text', text: summary }] },
-  }
-);
-if (process.env.FAKE_CODEBUDDY_EXIT_NO_RESULT !== undefined) {
-  process.stdout.write(events.map((event) => JSON.stringify(event)).join('\r\n') + '\r\n');
-  process.stderr.write('CodeBuddy stopped before a result\n');
-  process.exit(Number(process.env.FAKE_CODEBUDDY_EXIT_NO_RESULT));
-}
+  },
+];
 const failed = process.env.FAKE_CODEBUDDY_FAIL === '1';
-events.push({
+const resultEvent = {
   type: 'result',
   session_id: sessionId,
   subtype: failed ? 'error_during_execution' : 'success',
@@ -142,10 +139,41 @@ events.push({
     : { result: summary }),
   usage: { input_tokens: 20, output_tokens: 12 },
   total_cost_usd: 0,
-});
-if (state.format === 'json') process.stdout.write(JSON.stringify(events) + '\r\n');
-else if (state.format === 'stream-json') {
-  process.stdout.write(events.map((event) => JSON.stringify(event)).join('\r\n') + '\r\n');
-} else process.stdout.write(summary + '\n');
+};
+
+const writeNdjson = (items) =>
+  process.stdout.write(items.map((item) => JSON.stringify(item)).join('\r\n') + '\r\n');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const hangForever = () =>
+  new Promise(() => {
+    setInterval(() => {}, 1000);
+  });
+const delayMs = Number(process.env.FAKE_CODEBUDDY_DELAY_MS || 0);
+const hang = process.env.FAKE_CODEBUDDY_HANG === '1';
+const hangAfterResult = process.env.FAKE_CODEBUDDY_HANG_AFTER_RESULT === '1';
+
+if (process.env.FAKE_CODEBUDDY_CHILD_PID_FILE) {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  fs.writeFileSync(process.env.FAKE_CODEBUDDY_CHILD_PID_FILE, String(child.pid));
+}
+
+const handshakeWritten = hang || hangAfterResult || delayMs > 0;
+if (handshakeWritten) writeNdjson(systemEvents);
+if (hang) await hangForever();
+if (delayMs > 0) await sleep(delayMs);
+
+if (process.env.FAKE_CODEBUDDY_EXIT_NO_RESULT !== undefined) {
+  writeNdjson(handshakeWritten ? conversationEvents : [...systemEvents, ...conversationEvents]);
+  process.stderr.write('CodeBuddy stopped before a result\n');
+  process.exit(Number(process.env.FAKE_CODEBUDDY_EXIT_NO_RESULT));
+}
+const allEvents = [...(handshakeWritten ? [] : systemEvents), ...conversationEvents, resultEvent];
+if (state.format === 'json') process.stdout.write(JSON.stringify(allEvents) + '\r\n');
+else if (state.format === 'stream-json') writeNdjson(allEvents);
+else process.stdout.write(summary + '\n');
+if (hangAfterResult) await hangForever();
 // CodeBuddy can report execution errors while the process still exits successfully.
 process.exitCode = 0;

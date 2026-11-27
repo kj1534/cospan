@@ -344,6 +344,118 @@ test('codebuddy keeps a completed response on signal exit and reports stderr on 
   assert.equal(targetError.finalize(0).streamFailure, '400 model not found');
 });
 
+test('codebuddy stream parser survives byte-split CRLF, UTF-8 and corrupt noise lines', () => {
+  const sessionId = 'sess-\u00e9-1';
+  const responseText = 'done — 完成 🚀';
+  const events = [
+    { type: 'system', subtype: 'init', session_id: sessionId },
+    {
+      type: 'assistant',
+      session_id: sessionId,
+      message: { content: [{ type: 'text', text: 'thinking — 中间 🚧' }] },
+    },
+    {
+      type: 'result',
+      session_id: sessionId,
+      result: responseText,
+      usage: { input_tokens: 5, output_tokens: 2 },
+    },
+  ];
+  const noise = ['not json at all', '{"type":"system"', '<<<garbage>>>'].join('\r\n');
+  const payload = Buffer.from(
+    `${JSON.stringify(events[0])}\r\n${noise}\r\n${JSON.stringify(events[1])}\r\n` +
+      `${JSON.stringify(events[2])}\r\n`,
+    'utf8'
+  );
+  for (const chunkSize of [1, 2, 7]) {
+    const session = driver.createStreamSession();
+    const parser = createParser(session.acceptEvent, session.warn);
+    for (let offset = 0; offset < payload.length; offset += chunkSize) {
+      parser.write(payload.subarray(offset, offset + chunkSize));
+    }
+    parser.end();
+    const snapshot = session.snapshot();
+    assert.equal(snapshot.warnings.length, 1);
+    assert.match(snapshot.warnings[0], /Malformed record/);
+    assert.equal(snapshot.latest_text.text, responseText);
+    const fin = session.finalize(0);
+    assert.equal(fin.streamFailure, null);
+    assert.equal(fin.payload.response, responseText);
+    assert.equal(fin.payload.conversation_id, sessionId);
+    assert.deepEqual(fin.payload.usage, { input_tokens: 5, output_tokens: 2 });
+  }
+});
+
+test('codebuddy foreground tolerates leading noise around a JSON array', () => {
+  const result = { type: 'result', result: 'answer', session_id: 'sess-1' };
+  for (const separator of ['\n', '\r\n']) {
+    const stdout = [
+      'Warning: update available 9.9.9',
+      JSON.stringify([{ type: 'system', subtype: 'init' }, result]),
+      'postscript noise',
+      '',
+    ].join(separator);
+    const parsed = driver.parseForegroundOutput({ stdout, exitCode: 0 });
+    assert.equal(parsed.response, 'answer');
+    assert.equal(parsed.conversationId, 'sess-1');
+  }
+});
+
+test('codebuddy foreground surfaces error events before or after result on nonzero exit', () => {
+  const ok = { type: 'result', result: 'stale', session_id: 'sess-1' };
+  const error = { type: 'error', message: '401 Unauthorized' };
+  for (const events of [
+    [ok, error],
+    [error, ok],
+  ]) {
+    assert.throws(
+      () => driver.parseForegroundOutput({ stdout: JSON.stringify(events), exitCode: 7 }),
+      (err) => /401 Unauthorized/.test(err.message) && err.native.exit_code === 7
+    );
+  }
+});
+
+test('codebuddy invocation forwards resolved models, aliases and every effort', () => {
+  const config = { defaults: {}, mappings: {} };
+  const models = [
+    ['flash', 'deepseek-v4.1-flash'],
+    ['pro', 'deepseek-v4-pro'],
+    ['glm', 'glm-5.4'],
+    ['kimi', 'kimi-k3.1-pro'],
+    ['deepseek-v4.1-flash', 'deepseek-v4.1-flash'],
+    ['glm-5.4', 'glm-5.4'],
+    ['constructor', 'constructor'],
+    ['toString', 'toString'],
+    ['inherit', null],
+  ];
+  for (const [input, expected] of models) {
+    const { model } = resolve({ model: input, config });
+    assert.equal(model, expected);
+    const inv = driver.buildInvocation({
+      prompt: 'hello',
+      workspace: '/tmp/workspace',
+      model,
+      effort: 'high',
+    });
+    if (expected === null) {
+      assert.ok(!inv.args.includes('--model'));
+    } else {
+      assert.equal(inv.args[inv.args.indexOf('--model') + 1], expected);
+    }
+  }
+  for (const effort of ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
+    const resolved = resolve({ effort, config }).effort;
+    assert.equal(resolved, effort);
+    const inv = driver.buildInvocation({
+      prompt: 'hello',
+      workspace: '/tmp/workspace',
+      model: null,
+      effort: resolved,
+    });
+    assert.equal(inv.args[inv.args.indexOf('--effort') + 1], effort);
+  }
+});
+
 test('codebuddy offline fake mirrors help, JSON arrays and stream errors on exit zero', () => {
   const contract = checkTargetCliContract('codebuddy', FAKE_FILES.codebuddy);
   assert.equal(contract.ok, true, JSON.stringify(contract));
