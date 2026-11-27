@@ -12,5 +12,6 @@ export const FAKE_FILES = {
   agy: path.join(TESTS_DIR, 'fakes', 'fake-agy.mjs'),
   codex: path.join(TESTS_DIR, 'fakes', 'fake-codex.mjs'),
   claude: path.join(TESTS_DIR, 'fakes', 'fake-claude.mjs'),
+  codebuddy: path.join(TESTS_DIR, 'fakes', 'fake-codebuddy.mjs'),
   dsh: path.join(TESTS_DIR, 'fakes', 'fake-dsh.mjs'),
 };

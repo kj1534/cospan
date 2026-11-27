@@ -20,7 +20,7 @@ import {
 } from '../helpers/windows.mjs';
 
 test(
-  'win32 .cmd shims: doctor --check discovers all 4 targets, versions, and contracts',
+  'win32 .cmd shims: doctor --check discovers all 5 targets, versions, and contracts',
   WIN_ONLY,
   () => {
     const fx = createCmdShimFixture('cospan-win-doc-');
@@ -32,7 +32,7 @@ test(
       assert.equal(docRes.code, 0, `doctor stderr=${docRes.stderr}\nstdout=${docRes.stdout}`);
       const parsed = JSON.parse(docRes.stdout);
       assert.equal(parsed.contracts_ok, true, JSON.stringify(parsed.contracts, null, 2));
-      for (const id of ['agy', 'codex', 'claude', 'dsh']) {
+      for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
         assert.equal(parsed.targets[id].installed, true, `${id} should be discovered`);
         assert.match(parsed.targets[id].binary, /\.cmd$/i, `${id} should resolve to .cmd shim`);
         assert.ok(parsed.targets[id].version, `${id} version probe should succeed via .cmd shim`);
@@ -45,7 +45,7 @@ test(
 );
 
 test(
-  'win32 .cmd shims: ask and send+wait preserve cmd.exe-hostile prompts on codex and agy',
+  'win32 .cmd shims: send+wait preserve hostile prompts on codex, agy and codebuddy',
   WIN_ONLY,
   () => {
     const fx = createCmdShimFixture('cospan-win-cmd-');
@@ -64,7 +64,7 @@ test(
         'Line 3: trailing sentinel END_HOSTILE',
       ].join('\n');
 
-      for (const target of ['codex', 'agy']) {
+      for (const target of ['codex', 'agy', 'codebuddy']) {
         const sendRes = runCospan(['send', '--to', target, '--raw', '--stdin', '--json'], {
           cwd: fx.repo,
           env: fx.env,

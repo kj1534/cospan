@@ -7,6 +7,7 @@ export const TARGET_MODEL_SHORTCUTS = {
   agy: ['flash', 'neon', 'carbon', 'argon', 'hydrogen', 'opus', 'sonnet'],
   codex: ['sol', 'terra', 'astra', 'luna'],
   claude: ['sonnet', 'opus', 'haiku', 'fable'],
+  codebuddy: ['flash', 'pro', 'glm', 'kimi'],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
 };
 
@@ -29,6 +30,12 @@ export const BUILTIN_CONFIG = {
       model: 'sonnet',
       effort: 'high',
       askModel: 'sonnet',
+      askEffort: 'low',
+    },
+    codebuddy: {
+      model: 'inherit',
+      askModel: 'inherit',
+      effort: 'high',
       askEffort: 'low',
     },
     dsh: {
@@ -72,6 +79,12 @@ export const BUILTIN_CONFIG = {
       'opus-5.5': 'opus',
       haiku: 'haiku',
       fable: 'fable',
+    },
+    codebuddy: {
+      flash: 'deepseek-v4.1-flash',
+      pro: 'deepseek-v4-pro',
+      glm: 'glm-5.4',
+      kimi: 'kimi-k3.1-pro',
     },
     dsh: {
       flash: 'deepseek-flash',

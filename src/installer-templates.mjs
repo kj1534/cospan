@@ -15,7 +15,7 @@ export function cliCommandPrefix(cospanBin = COSPAN_BIN_PATH) {
   return `node ${shellQuote(cospanBin)}`;
 }
 
-export const MOUNTABLE_TARGET_IDS = ['agy', 'codex', 'claude', 'dsh'];
+export const MOUNTABLE_TARGET_IDS = ['agy', 'codex', 'claude', 'dsh', 'codebuddy'];
 
 const TARGET_DOCS = {
   codex: {
@@ -47,6 +47,17 @@ const TARGET_DOCS = {
     strengths:
       'Delegate code review, architectural analysis, repository debugging, ' +
       'or scoped implementation tasks to Anthropic Claude Code CLI.',
+  },
+  codebuddy: {
+    title: 'CodeBuddy (`codebuddy`)',
+    defaultNote: 'defaults to `inherit` to use CodeBuddy CLI model settings',
+    effortsNote: 'supported `--effort`: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`',
+    strengths: 'Delegate headless tasks to CodeBuddy CLI.',
+    permissionBoundary: 'CodeBuddy tool permission modes',
+    permissionsNote:
+      '`restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. ' +
+      'Read-only runs deny `Edit`, `Write`, and `NotebookEdit`. ' +
+      'This does not create an OS sandbox.',
   },
   dsh: {
     title: 'DeepSeek Harness (`dsh`)',
@@ -146,9 +157,10 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `    [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] --prompt "<task>"\n` +
     `  \`\`\`\n` +
     `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
-    `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
-    `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is explicitly ` +
-    `desired.\n` +
+    `and tool caches never stall on ${doc.permissionBoundary ? 'CLI permission' : 'OS sandbox'} ` +
+    `prompts. Pass \`--restricted\` (or set \`"permissions": "restricted"\` in ` +
+    `\`config.json\`) only when ${doc.permissionBoundary || 'OS sandboxing'} is explicitly ` +
+    `desired.${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}\n` +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
@@ -277,7 +289,7 @@ export function renderAgySidecarManifest({ sidecarServerPath = SIDECAR_SERVER_PA
     display_name: 'Cospan',
     description:
       'Live workspace delegation board for Cospan tasks across Antigravity, Codex, ' +
-      'Claude Code, and DeepSeek Harness.',
+      'Claude Code, DeepSeek Harness, and CodeBuddy.',
     has_web_ui: true,
     agent_permissions: {
       allows_user_interactions: false,
@@ -313,8 +325,8 @@ function renderCodexMcpDetails(targetId, doc) {
     `   - \`prompt\`: your task instructions\n` +
     `   - \`readonly\`: \`true\` for read-only inspection/review, \`false\` (default) when file ` +
     `edits are allowed\n` +
-    `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing (defaults to ` +
-    `\`unrestricted\`)\n` +
+    `   - \`restricted\` *(optional)*: \`true\` to opt into ` +
+    `${doc.permissionBoundary || 'strict OS sandboxing'} (defaults to \`unrestricted\`)\n` +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
     `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
@@ -373,7 +385,8 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `the concrete task directly in \`prompt\`, and select \`readonly: true\` ` +
     `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
     `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts into ` +
-    `OS sandboxing.\n\n` +
+    `${doc.permissionBoundary || 'OS sandboxing'}.` +
+    `${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}\n\n` +
     renderCodexMcpDetails(targetId, doc) +
     `4. **Result Handling & Evidence Boundaries:**\n` +
     `   - Preserve ${targetId}'s \`file:line\` citations, observed facts vs inferences, ` +

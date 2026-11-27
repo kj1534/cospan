@@ -42,10 +42,15 @@ function assertVerbatimSkillContract(skillText, targetId) {
     skillText,
     /gpt-6\.2-|gpt-6\.1-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner/
   );
+  if (targetId === 'codebuddy') {
+    assert.match(skillText, /`dontAsk` for read-only work and `acceptEdits` for writable work/);
+    assert.match(skillText, /does not create an OS sandbox/);
+    assert.doesNotMatch(skillText, /opt into strict OS sandboxing|opts into OS sandboxing/);
+  }
 }
 
 function assertRenderedCodexSkills(codexPkgRoot) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
     const skillPath = path.join(codexPkgRoot, 'skills', id, 'SKILL.md');
     assert.ok(fs.existsSync(skillPath));
     const text = fs.readFileSync(skillPath, 'utf8');
@@ -72,7 +77,7 @@ function assertRenderedCodexSkills(codexPkgRoot) {
 }
 
 function assertAgyDrawReference(agyPluginDir, platform = process.platform) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
     const drawPath = path.join(agyPluginDir, 'skills', `cospan-${id}`, 'references', 'draw.md');
     assert.equal(fs.existsSync(drawPath), id === 'codex');
   }
@@ -188,6 +193,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       codex: mkTarget('codex', FAKE_CODEX, '0.167.2-fake'),
       claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
       dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
+      codebuddy: mkTarget('codebuddy', FAKE_FILES.codebuddy, '2.185.0-fake'),
     };
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
@@ -197,13 +203,14 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       'cospan-codex',
       'cospan-claude',
       'cospan-dsh',
+      'cospan-codebuddy',
       'cospan-jobs',
     ]);
     assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-agy', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-codex', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-claude', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-dsh', 'SKILL.md')));
-    for (const id of ['agy', 'codex', 'claude', 'dsh']) {
+    for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
       const agySkill = fs.readFileSync(
         path.join(agyRes.pluginDir, 'skills', `cospan-${id}`, 'SKILL.md'),
         'utf8'
@@ -254,6 +261,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       '$cospan:codex',
       '$cospan:claude',
       '$cospan:dsh',
+      '$cospan:codebuddy',
       'cospan:jobs',
     ]);
     assertRenderedCodexSkills(codexPkgRoot);

@@ -76,6 +76,17 @@ const CANDIDATE_SPECS = {
       '/usr/local/bin/claude',
     ],
   },
+  codebuddy: {
+    envVar: 'CODEBUDDY_BIN',
+    binName: 'codebuddy',
+    phase: 1,
+    winProgramSubpath: ['codebuddy', 'bin', 'codebuddy'],
+    posixFallbacks: (home) => [
+      path.join(home, '.local', 'bin', 'codebuddy'),
+      '/opt/homebrew/bin/codebuddy',
+      '/usr/local/bin/codebuddy',
+    ],
+  },
   dsh: {
     envVar: 'DSH_BIN',
     binName: 'dsh',

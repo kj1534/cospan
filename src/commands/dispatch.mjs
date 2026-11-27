@@ -49,7 +49,7 @@ function maybeEmitUpdateNotice(config) {
 }
 
 export async function cmdSend(opts) {
-  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh>`');
+  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|codebuddy>`');
   validatePermissionsFlags(opts);
   validateWaitFlags(opts);
   const prompt = readTaskPrompt(opts);
@@ -290,8 +290,13 @@ async function executeForegroundAsk(driver, binary, inv, workspace, timeout, tim
   return parsed;
 }
 
+<<<<<<< HEAD
 export async function cmdAsk(opts) {
   if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh>`');
+=======
+export function cmdAsk(opts) {
+  if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|codebuddy>`');
+>>>>>>> 73cc741 (feat(drivers): add codebuddy CLI driver MVP)
   validatePermissionsFlags(opts);
   const driver = getDriver(opts.to);
   const binary = resolveTargetBinary(driver.id);
