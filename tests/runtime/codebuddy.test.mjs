@@ -54,7 +54,10 @@ test('codebuddy ask, send, observe, result and continuation use isolated offline
     const ask = run(['ask', '--to', 'codebuddy', '--restricted', '--prompt', 'quick question']);
     assert.equal(ask.code, 0, ask.stderr);
     assert.match(ask.stdout, /codebuddy_model=default effort=low perm_mode=dontAsk/);
-    assert.match(ask.stdout, /skip_perms=false disallowed=Edit,Write,NotebookEdit no_persist=true/);
+    assert.match(
+      ask.stdout,
+      /skip_perms=false disallowed=Edit,Write,MultiEdit,NotebookEdit no_persist=true/
+    );
 
     const prompt = 'literal %OS% & | "quotes"\r\n--prompt text';
     const send = run(
@@ -137,6 +140,9 @@ test('codebuddy runtime reports result errors on exit zero and early process fai
         waited.stdout,
         /400 model not found|CodeBuddy exited with code 7|without a result/
       );
+      if (env.FAKE_CODEBUDDY_EXIT_NO_RESULT !== undefined) {
+        assert.match(waited.stdout, /stderr: CodeBuddy stopped before a result/);
+      }
       const observed = JSON.parse(run(['observe', id]).stdout);
       assert.equal(observed.status, 'error');
     }

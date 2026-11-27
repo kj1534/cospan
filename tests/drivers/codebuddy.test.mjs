@@ -24,6 +24,9 @@ test('codebuddy resolves defaults, shortcuts, verbatim models, inherit and valid
   for (const model of ['provider/Model-X', 'glm-5.4', 'custom Mixed CASE']) {
     assert.equal(resolve({ model, config }).model, model);
   }
+  for (const model of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.equal(resolve({ model, config }).model, model);
+  }
   for (const effort of ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']) {
     assert.equal(resolve({ effort, config }).effort, effort);
   }
@@ -69,7 +72,9 @@ test('codebuddy invocation keeps prompts on stdin and applies all permission qua
           '/workspace with spaces',
           ...(kind !== 'ask' ? ['--resume', 'sess-1'] : []),
           ...permissionFlags,
-          ...(effectiveReadonly ? ['--disallowedTools', 'Edit', 'Write', 'NotebookEdit'] : []),
+          ...(effectiveReadonly
+            ? ['--disallowedTools', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']
+            : []),
           '--model',
           'provider/model',
           '--effort',
@@ -132,6 +137,63 @@ test('codebuddy foreground parses arrays, objects and CRLF NDJSON with trailing 
       /did not return a result event/
     );
   }
+  assert.throws(
+    () =>
+      driver.parseForegroundOutput({
+        stdout: JSON.stringify([{ type: 'system', subtype: 'init' }]),
+        stderr: '401 Unauthorized',
+        exitCode: 0,
+      }),
+    (error) => /did not return a result event\. stderr: 401 Unauthorized/.test(error.message)
+  );
+  for (const exitCode of [null, undefined]) {
+    assert.equal(
+      driver.parseForegroundOutput({ stdout: JSON.stringify(result), exitCode }).response,
+      'answer'
+    );
+  }
+});
+
+test('codebuddy foreground accepts a JSON array followed by trailing stdout noise', () => {
+  const result = { type: 'result', result: 'answer', session_id: 'sess-1' };
+  for (const separator of ['\n', '\r\n']) {
+    const stdout =
+      `${JSON.stringify([{ type: 'system' }, result])}${separator}` +
+      `update available: 9.9.9${separator}`;
+    const parsed = driver.parseForegroundOutput({ stdout, exitCode: 0 });
+    assert.equal(parsed.response, 'answer');
+    assert.equal(parsed.conversationId, 'sess-1');
+  }
+});
+
+test('codebuddy foreground surfaces error events instead of an earlier or later result', () => {
+  const ok = { type: 'result', result: 'stale answer', session_id: 'sess-1' };
+  const trailing = { type: 'error', message: '401 Unauthorized' };
+  const failedResult = { type: 'result', is_error: true, errors: ['400 model not found'] };
+  for (const events of [
+    [ok, trailing],
+    [trailing, ok],
+    [ok, failedResult],
+    [failedResult, ok],
+  ]) {
+    for (const stdout of [
+      JSON.stringify(events),
+      events.map((event) => JSON.stringify(event)).join('\n'),
+    ]) {
+      assert.throws(
+        () => driver.parseForegroundOutput({ stdout, exitCode: 0 }),
+        (error) =>
+          /400 model not found|401 Unauthorized/.test(error.message) && error.native.exit_code === 0
+      );
+    }
+  }
+  assert.equal(
+    driver.parseForegroundOutput({
+      stdout: JSON.stringify([ok, { type: 'system', subtype: 'usage_update' }]),
+      exitCode: 0,
+    }).response,
+    'stale answer'
+  );
 });
 
 test('codebuddy recognizes every error field in foreground and stream even on exit zero', () => {
@@ -245,6 +307,41 @@ test('codebuddy fails nonzero exits without a result even after assistant text',
   });
   assert.equal(partial.finalize(0).payload, null);
   assert.match(partial.finalize(0).streamFailure, /without a result event/);
+});
+
+test('codebuddy keeps a completed response on signal exit and reports stderr on failure', () => {
+  const signaled = driver.createStreamSession();
+  signaled.acceptEvent({ type: 'result', session_id: 'sess-1', result: 'final answer' });
+  const fin = signaled.finalize(null);
+  assert.equal(fin.streamFailure, null);
+  assert.equal(fin.payload.response, 'final answer');
+  assert.equal(fin.payload.conversation_id, 'sess-1');
+  assert.equal(fin.native.exit_code, null);
+
+  for (const exitCode of [1, null, 0]) {
+    const session = driver.createStreamSession();
+    session.writeStderr(Buffer.from('401 Unauthorized: bad token\n'));
+    session.writeStderr('more context');
+    const failed = session.finalize(exitCode);
+    assert.equal(failed.payload, null);
+    assert.match(failed.streamFailure, /401 Unauthorized: bad token\nmore context$/);
+  }
+  assert.equal(
+    driver.createStreamSession().finalize(1).streamFailure,
+    'CodeBuddy exited with code 1.'
+  );
+
+  const bounded = driver.createStreamSession();
+  bounded.writeStderr('y'.repeat(5000));
+  const failed = bounded.finalize(1);
+  assert.match(failed.streamFailure, /^CodeBuddy exited with code 1\. stderr: y{1,512}$/);
+  assert.ok(failed.streamFailure.length <= 64 + 512);
+  assert.ok(failed.native.stream_error.length <= 512);
+
+  const targetError = driver.createStreamSession();
+  targetError.writeStderr('noise');
+  targetError.acceptEvent({ type: 'result', is_error: true, errors: ['400 model not found'] });
+  assert.equal(targetError.finalize(0).streamFailure, '400 model not found');
 });
 
 test('codebuddy offline fake mirrors help, JSON arrays and stream errors on exit zero', () => {

@@ -14,7 +14,10 @@ const MODEL_PARAM_DESC =
   'effective defaults; never guess version numbers or append effort suffixes.';
 const EFFORT_PARAM_DESC =
   'Optional reasoning effort override. Pass separately instead of appending ' +
-  'effort suffixes (such as -medium) to model.';
+  'effort suffixes (such as -medium) to model. Supported levels vary by target `to`: ' +
+  '`low`, `medium`, `high` are common; `xhigh` depends on the target; `minimal` is ' +
+  '`codex`/`codebuddy` only; `max` is `claude`/`dsh`/`codebuddy` only. Unsupported ' +
+  'levels are rejected or mapped by the target driver.';
 
 export const TOOLS = [
   {

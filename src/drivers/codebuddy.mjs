@@ -3,6 +3,7 @@ import { BUILTIN_CONFIG, loadEffectiveConfig } from '../targets.mjs';
 
 const VALID_EFFORTS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const FILE_MUTATION_TOOLS = new Set(['edit', 'write', 'multiedit', 'notebookedit']);
+const READONLY_DENIED_TOOLS = ['--disallowedTools', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 
 function normalizeCodebuddyEffort(effort) {
   const e = String(effort).toLowerCase();
@@ -18,7 +19,12 @@ export function resolveCodebuddyModelAndEffort({ kind = 'send', model, effort, c
   const defaults = { ...BUILTIN_CONFIG.defaults.codebuddy, ...effective?.defaults?.codebuddy };
   const mappings = { ...BUILTIN_CONFIG.mappings.codebuddy, ...effective?.mappings?.codebuddy };
   const rawModel = model ?? (kind === 'ask' ? defaults.askModel : defaults.model);
-  const resolvedModel = rawModel === 'inherit' ? null : (mappings[rawModel] ?? rawModel);
+  const resolvedModel =
+    rawModel === 'inherit'
+      ? null
+      : Object.hasOwn(mappings, rawModel)
+        ? mappings[rawModel]
+        : rawModel;
   const rawEffort = effort ?? (kind === 'ask' ? defaults.askEffort : defaults.effort);
   return { model: resolvedModel, effort: normalizeCodebuddyEffort(rawEffort) };
 }
@@ -26,11 +32,11 @@ export function resolveCodebuddyModelAndEffort({ kind = 'send', model, effort, c
 function buildCodebuddyPermissionFlags({ readonly, permissions }) {
   if (permissions !== 'restricted') {
     return readonly
-      ? ['--dangerously-skip-permissions', '--disallowedTools', 'Edit', 'Write', 'NotebookEdit']
+      ? ['--dangerously-skip-permissions', ...READONLY_DENIED_TOOLS]
       : ['--dangerously-skip-permissions'];
   }
   return readonly
-    ? ['--permission-mode', 'dontAsk', '--disallowedTools', 'Edit', 'Write', 'NotebookEdit']
+    ? ['--permission-mode', 'dontAsk', ...READONLY_DENIED_TOOLS]
     : ['--permission-mode', 'acceptEdits'];
 }
 
@@ -72,9 +78,28 @@ function isCodebuddyErrorResult(obj) {
   );
 }
 
+function isFailureEvent(item) {
+  return item?.type === 'error' || (item?.type === 'result' && isCodebuddyErrorResult(item));
+}
+
+// Mirrors `createStreamSession`: any error-flagged event fails the run, since
+// the stream never clears an error after a later non-error `result`.
 function pickResult(parsed) {
   if (!Array.isArray(parsed)) return parsed;
-  return parsed.findLast((item) => item?.type === 'result') || parsed.at(-1) || null;
+  return (
+    parsed.find(isFailureEvent) ||
+    parsed.findLast((item) => item?.type === 'result') ||
+    parsed.at(-1) ||
+    null
+  );
+}
+
+function pushParsedLine(events, line) {
+  try {
+    const value = JSON.parse(line);
+    if (Array.isArray(value)) events.push(...value);
+    else if (value && typeof value === 'object') events.push(value);
+  } catch {}
 }
 
 function parseCodebuddyJsonStdout(stdout) {
@@ -84,12 +109,17 @@ function parseCodebuddyJsonStdout(stdout) {
     return pickResult(JSON.parse(trimmed));
   } catch {}
   const events = [];
-  for (const line of trimmed.split(/\r?\n/)) {
-    try {
-      events.push(JSON.parse(line));
-    } catch {}
-  }
+  for (const line of trimmed.split(/\r?\n/)) pushParsedLine(events, line);
   return pickResult(events);
+}
+
+function withStderrDetail(message, stderrText) {
+  const detail = (stderrText || '').trim();
+  return detail ? `${message} stderr: ${excerpt(detail, 512).text}` : message;
+}
+
+function failedExit(exitCode) {
+  return typeof exitCode === 'number' && exitCode !== 0;
 }
 
 function projectAssistantBlocks(blocks, ctx) {
@@ -158,9 +188,12 @@ function finalizeCodebuddyStream({
   streamError,
   lastAssistantText,
   sessionId,
+  stderrText,
 }) {
-  streamError ||= exitCode !== 0 ? `CodeBuddy exited with code ${exitCode}.` : null;
+  const targetError = streamError;
+  streamError ||= failedExit(exitCode) ? `CodeBuddy exited with code ${exitCode}.` : null;
   streamError ||= !resultEvent ? 'CodeBuddy exited without a result event.' : null;
+  if (streamError && !targetError) streamError = withStderrDetail(streamError, stderrText);
   const native = formatCodebuddyNative(resultEvent, exitCode, streamError);
   if (streamError) return { payload: null, streamFailure: streamError, native };
   const responseText =
@@ -227,23 +260,26 @@ export const codebuddyDriver = {
 
   parseForegroundOutput({ stdout, stderr, exitCode }) {
     const parsed = parseCodebuddyJsonStdout(stdout);
+    const stderrDetail = (stderr || '').trim();
     if (!parsed || typeof parsed !== 'object') {
       const detail = (stderr || stdout || '').trim();
       throw Object.assign(
-        new Error(`codebuddy ask did not return parseable JSON (exit ${exitCode}): ${detail}`),
+        new Error(
+          `codebuddy ask did not return parseable JSON (exit ${exitCode ?? 'unknown'}): ${detail}`
+        ),
         {
           native: formatCodebuddyNative(null, exitCode, null),
         }
       );
     }
-    if (isCodebuddyErrorResult(parsed) || exitCode !== 0) {
+    if (isCodebuddyErrorResult(parsed) || failedExit(exitCode)) {
       const msg = isCodebuddyErrorResult(parsed)
         ? extractCodebuddyErrorMessage(parsed)
-        : `CodeBuddy exited with code ${exitCode}: ${(stderr || '').trim()}`;
+        : `CodeBuddy exited with code ${exitCode}: ${stderrDetail}`;
       throw Object.assign(new Error(msg), { native: formatCodebuddyNative(parsed, exitCode, msg) });
     }
     if (parsed.type !== 'result') {
-      const msg = 'CodeBuddy ask did not return a result event.';
+      const msg = withStderrDetail('CodeBuddy ask did not return a result event.', stderr);
       throw Object.assign(new Error(msg), { native: formatCodebuddyNative(parsed, exitCode, msg) });
     }
     return {
@@ -261,6 +297,7 @@ export const codebuddyDriver = {
     let lastAssistantText = null;
     let resultEvent = null;
     let streamError = null;
+    let stderrText = '';
 
     const captureSession = (candidate) => {
       if (
@@ -286,7 +323,9 @@ export const codebuddyDriver = {
     return {
       warn: tracker.warn,
       snapshot: tracker.snapshot,
-      writeStderr() {},
+      writeStderr(chunk) {
+        stderrText = excerpt(stderrText + String(chunk), 2048, true).text;
+      },
       acceptEvent(event) {
         tracker.touch();
         captureSession(event?.session_id || event?.sessionId);
@@ -325,6 +364,7 @@ export const codebuddyDriver = {
           streamError,
           lastAssistantText,
           sessionId,
+          stderrText,
         });
       },
     };

@@ -5,7 +5,7 @@ description: Point-to-point headless delegation to CodeBuddy (`codebuddy`) via c
 
 # $cospan:codebuddy — Delegate to CodeBuddy (`codebuddy`)
 
-`$cospan:codebuddy` is a **persona-free** point-to-point delegation primitive. State the concrete task directly in `prompt`, and select `readonly: true` (research/review/verification) vs `readonly: false` (default writable workspace edits). Runs `unrestricted` by default unless `restricted: true` or `config.json` opts into CodeBuddy tool permission modes. `restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. Read-only runs deny `Edit`, `Write`, and `NotebookEdit`. This does not create an OS sandbox.
+`$cospan:codebuddy` is a **persona-free** point-to-point delegation primitive. State the concrete task directly in `prompt`, and select `readonly: true` (research/review/verification) vs `readonly: false` (default writable workspace edits). Runs `unrestricted` by default unless `restricted: true` or `config.json` opts into CodeBuddy tool permission modes. `restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. Read-only runs deny `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`. This does not create an OS sandbox.
 
 ## 1. Preferred Path: Bundled `cospan` MCP Tools
 

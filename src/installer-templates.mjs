@@ -56,7 +56,7 @@ const TARGET_DOCS = {
     permissionBoundary: 'CodeBuddy tool permission modes',
     permissionsNote:
       '`restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. ' +
-      'Read-only runs deny `Edit`, `Write`, and `NotebookEdit`. ' +
+      'Read-only runs deny `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`. ' +
       'This does not create an OS sandbox.',
   },
   dsh: {
