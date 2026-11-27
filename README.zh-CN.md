@@ -82,7 +82,7 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ## 安装
 
-需要 **Node.js `>= 20`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh` 装了哪几个就能连哪几个）。
+需要 **Node.js `>= 20`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`codebuddy`、`dsh` 装了哪几个就能连哪几个）。
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **推荐方式 — 直接让 AI 帮你安装：** 把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
@@ -139,12 +139,13 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 ## 支持的工具与模型
 
-| 客户端                       | 模型家族                 | 内置模型简写                                                     |
-| ---------------------------- | ------------------------ | ---------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
-| **Codex** (`codex`)          | OpenAI · GPT             | `sol`, `terra`, `astra`, `luna`                                  |
-| **Claude Code** (`claude`)   | Anthropic · Claude       | `sonnet`, `opus`, `haiku`, `fable`                               |
-| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
+| 客户端                       | 模型家族                           | 内置模型简写                                                     |
+| ---------------------------- | ---------------------------------- | ---------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude           | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
+| **Codex** (`codex`)          | OpenAI · GPT                       | `sol`, `terra`, `astra`, `luna`                                  |
+| **Claude Code** (`claude`)   | Anthropic · Claude                 | `sonnet`, `opus`, `haiku`, `fable`                               |
+| **CodeBuddy** (`codebuddy`)  | 腾讯 · 混元、GLM、Kimi 与 DeepSeek | `flash`, `pro`, `glm`, `kimi`                                    |
+| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商            | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
 
 _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 
