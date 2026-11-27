@@ -64,6 +64,68 @@ test('buildSpawnCommand unwraps npm .cmd shims on all platforms and quotes nativ
   }
 });
 
+test('buildSpawnCommand unwraps POSIX env-node shebangs for minimal-PATH execution', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shebang-unit-'));
+  try {
+    const pkgBinDir = path.join(root, 'pkg', 'bin');
+    const linkDir = path.join(root, 'bin');
+    fs.mkdirSync(pkgBinDir, { recursive: true });
+    fs.mkdirSync(linkDir, { recursive: true });
+
+    const realEntry = path.join(pkgBinDir, 'tool.mjs');
+    fs.writeFileSync(
+      realEntry,
+      '#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify(process.argv.slice(2)));\n',
+      { encoding: 'utf8', mode: 0o755 }
+    );
+    const envNodeFile = path.join(linkDir, 'tool-direct');
+    fs.writeFileSync(
+      envNodeFile,
+      '#!/usr/bin/env -S node\nprocess.stdout.write(JSON.stringify(process.argv.slice(2)));\n',
+      { encoding: 'utf8', mode: 0o755 }
+    );
+    const bashScript = path.join(linkDir, 'wrapper');
+    fs.writeFileSync(bashScript, '#!/bin/bash\necho ok\n', { encoding: 'utf8', mode: 0o755 });
+    const flaggedNode = path.join(linkDir, 'flagged');
+    fs.writeFileSync(flaggedNode, '#!/usr/bin/env -S node --no-warnings\n', {
+      encoding: 'utf8',
+      mode: 0o755,
+    });
+    const fakeElf = path.join(linkDir, 'native-bin');
+    fs.writeFileSync(fakeElf, Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01]));
+
+    const directRes = buildSpawnCommand(envNodeFile, ['--hello'], 'linux');
+    assert.equal(directRes.cmd, process.execPath);
+    assert.deepEqual(directRes.args, [envNodeFile, '--hello']);
+
+    // Ignored on win32, non-node scripts, custom-flag shebangs, ELF binaries, and bare names.
+    assert.equal(buildSpawnCommand(envNodeFile, ['--hello'], 'win32').cmd, envNodeFile);
+    assert.equal(buildSpawnCommand(bashScript, ['--hello'], 'linux').cmd, bashScript);
+    assert.equal(buildSpawnCommand(flaggedNode, ['--hello'], 'linux').cmd, flaggedNode);
+    assert.equal(buildSpawnCommand(fakeElf, ['--hello'], 'linux').cmd, fakeElf);
+    assert.equal(buildSpawnCommand('codex', ['--version'], 'linux').cmd, 'codex');
+
+    if (process.platform !== 'win32') {
+      const symlinkEntry = path.join(linkDir, 'tool');
+      fs.symlinkSync(path.relative(linkDir, realEntry), symlinkEntry);
+      const unwrapped = buildSpawnCommand(symlinkEntry, ['exec', '--help']);
+      assert.equal(unwrapped.cmd, process.execPath);
+      assert.deepEqual(unwrapped.args, [symlinkEntry, 'exec', '--help']);
+
+      // Executes cleanly even when child PATH is completely empty (cannot find `node`).
+      const execRes = spawnSync(unwrapped.cmd, unwrapped.args, {
+        env: { PATH: '' },
+        encoding: 'utf8',
+        windowsHide: true,
+      });
+      assert.equal(execRes.status, 0, execRes.stderr);
+      assert.deepEqual(JSON.parse(execRes.stdout), ['exec', '--help']);
+    }
+  } finally {
+    rmTree(root);
+  }
+});
+
 test('replaceFile, readTextRetry, and withStateLock recover from transient EBUSY/EPERM', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-retry-unit-'));
   const origRename = fs.renameSync;

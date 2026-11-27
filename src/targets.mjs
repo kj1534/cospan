@@ -182,6 +182,23 @@ function quoteCmdArg(value) {
   return `"${escaped.replaceAll('%', '"^%"')}"`;
 }
 
+function hasEnvNodeShebang(binary) {
+  if (!binary || (!binary.includes('/') && !binary.includes(path.sep))) return false;
+  let fd;
+  try {
+    fd = fs.openSync(binary, 'r');
+    const buf = Buffer.alloc(256);
+    const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
+    if (bytes < 2 || buf[0] !== 0x23 || buf[1] !== 0x21) return false;
+    const firstLine = buf.subarray(0, bytes).toString('utf8').split(/\r?\n/, 1)[0];
+    return /^#!\s*\/usr\/bin\/env(?:\s+-S)?\s+node\s*$/.test(firstLine);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 export function buildSpawnCommand(binary, args, platform = process.platform) {
   if (/\.(mjs|cjs|js)$/i.test(binary)) {
     return { cmd: process.execPath, args: [binary, ...args], windowsVerbatimArguments: false };
@@ -203,6 +220,9 @@ export function buildSpawnCommand(binary, args, platform = process.platform) {
         windowsVerbatimArguments: true,
       };
     }
+  }
+  if (platform !== 'win32' && hasEnvNodeShebang(binary)) {
+    return { cmd: process.execPath, args: [binary, ...args], windowsVerbatimArguments: false };
   }
   return { cmd: binary, args, windowsVerbatimArguments: false };
 }
