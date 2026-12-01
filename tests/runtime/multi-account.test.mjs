@@ -43,18 +43,17 @@ function setup() {
   const workspace = makeTempGitRepo(root);
   const home = path.join(root, 'home');
   fs.mkdirSync(home, { recursive: true });
-  const env = buildChildEnv(
-    {
-      COSPAN_HOME: home,
-      COSPAN_CONFIG_DIR: home,
-      COSPAN_CONFIG: '',
-      COSPAN_NO_UPDATE_CHECK: '1',
-      ...Object.fromEntries(
-        Object.entries(FAKE_FILES).map(([id, file]) => [`${id.toUpperCase()}_BIN`, file])
-      ),
-    },
-    ['CODEX_HOME', 'CODEBUDDY_AUTH_FILE_PATH']
-  );
+  const env = buildChildEnv({
+    COSPAN_HOME: home,
+    COSPAN_CONFIG_DIR: home,
+    COSPAN_CONFIG: '',
+    CODEX_HOME: '',
+    CODEBUDDY_AUTH_FILE_PATH: '',
+    COSPAN_NO_UPDATE_CHECK: '1',
+    ...Object.fromEntries(
+      Object.entries(FAKE_FILES).map(([id, file]) => [`${id.toUpperCase()}_BIN`, file])
+    ),
+  });
   const run = (args, overrides = {}) => {
     const res = spawnSync(process.execPath, [COSPAN_BIN, ...args], {
       cwd: workspace,
