@@ -307,9 +307,10 @@ test('codebuddy fails nonzero exits without a result even after assistant text',
   });
   assert.equal(partial.finalize(0).payload, null);
   assert.match(partial.finalize(0).streamFailure, /without a result event/);
+  assert.equal(partial.finalize(1, { hardTimedOut: true }).payload, null);
 });
 
-test('codebuddy keeps a completed response on signal exit and reports stderr on failure', () => {
+test('codebuddy keeps a completed response on termination and reports stderr on failure', () => {
   const signaled = driver.createStreamSession();
   signaled.acceptEvent({ type: 'result', session_id: 'sess-1', result: 'final answer' });
   const fin = signaled.finalize(null);
@@ -317,6 +318,10 @@ test('codebuddy keeps a completed response on signal exit and reports stderr on 
   assert.equal(fin.payload.response, 'final answer');
   assert.equal(fin.payload.conversation_id, 'sess-1');
   assert.equal(fin.native.exit_code, null);
+  assert.equal(signaled.finalize(1).payload, null);
+  const timedOut = signaled.finalize(1, { hardTimedOut: true });
+  assert.equal(timedOut.payload.response, 'final answer');
+  assert.equal(timedOut.native.exit_code, 1);
 
   for (const exitCode of [1, null, 0]) {
     const session = driver.createStreamSession();
@@ -342,6 +347,10 @@ test('codebuddy keeps a completed response on signal exit and reports stderr on 
   targetError.writeStderr('noise');
   targetError.acceptEvent({ type: 'result', is_error: true, errors: ['400 model not found'] });
   assert.equal(targetError.finalize(0).streamFailure, '400 model not found');
+  assert.equal(
+    targetError.finalize(1, { hardTimedOut: true }).streamFailure,
+    '400 model not found'
+  );
 });
 
 test('codebuddy stream parser survives byte-split CRLF, UTF-8 and corrupt noise lines', () => {

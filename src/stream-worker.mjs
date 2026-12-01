@@ -318,7 +318,9 @@ async function finishChildExecution(opts, ctx, { exited, closed, parser }) {
   await state.stopping;
   await drainChildStreams(state.child, closed, session, driver.displayName);
   safely(() => parser.end());
-  const finalized = session.finalize(state.exitCode);
+  const finalized = session.finalize(state.exitCode, {
+    hardTimedOut: state.reason === 'hard_timeout',
+  });
   clearTimeout(state.publishTimer);
   if (isInspectionUnavailable()) {
     session.warn(

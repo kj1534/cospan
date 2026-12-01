@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { callTool, TOOLS } from '../../src/mcp/tools.mjs';
 import { COSPAN_BIN, FAKE_FILES } from '../helpers/paths.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -66,7 +67,7 @@ async function withWorkspace(callback) {
       run(['cancel', id], {}, undefined, { cwd });
       run(['wait', id, '--timeout', '20s'], {}, undefined, { cwd });
     }
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmTree(root);
   }
 }
 
@@ -380,6 +381,6 @@ test('codebuddy MCP schema and ask route support minimal effort and propagate er
     assert.equal(failure.isError, true);
     assert.match(failure.content[0].text, /400 model not found/);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmTree(root);
   }
 });

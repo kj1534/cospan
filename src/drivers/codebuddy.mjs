@@ -185,13 +185,17 @@ function formatCodebuddyNative(resultEvent, exitCode, streamError) {
 function finalizeCodebuddyStream({
   resultEvent,
   exitCode,
+  hardTimedOut,
   streamError,
   lastAssistantText,
   sessionId,
   stderrText,
 }) {
   const targetError = streamError;
-  streamError ||= failedExit(exitCode) ? `CodeBuddy exited with code ${exitCode}.` : null;
+  // Windows can report a nonzero exit code when the worker kills a timed-out process.
+  if (!hardTimedOut && failedExit(exitCode)) {
+    streamError ||= `CodeBuddy exited with code ${exitCode}.`;
+  }
   streamError ||= !resultEvent ? 'CodeBuddy exited without a result event.' : null;
   if (streamError && !targetError) streamError = withStderrDetail(streamError, stderrText);
   const native = formatCodebuddyNative(resultEvent, exitCode, streamError);
@@ -357,10 +361,11 @@ export const codebuddyDriver = {
         }
         return false;
       },
-      finalize(exitCode) {
+      finalize(exitCode, { hardTimedOut = false } = {}) {
         return finalizeCodebuddyStream({
           resultEvent,
           exitCode,
+          hardTimedOut,
           streamError,
           lastAssistantText,
           sessionId,
