@@ -10,6 +10,7 @@ import {
   loadEffectiveConfig,
   resolveEffectivePermissions,
   resolveJobModelAndEffort,
+  resolveTargetAccount,
   resolveTargetBinary,
 } from './targets.mjs';
 import { die, durationToMs, JOB_EXIT_CODES, setWorkerMode } from './cli-args.mjs';
@@ -87,6 +88,7 @@ export function launchDetachedJob({
   raw,
   model,
   effort,
+  account,
   timeout,
   prior = null,
   conversationId = null,
@@ -104,11 +106,18 @@ export function launchDetachedJob({
   }
   const root = repoRoot(cwd);
   const { config } = loadEffectiveConfig({ workspaceRoot: root, explicitConfigPath });
+  let resolvedAccount;
+  try {
+    resolvedAccount = resolveTargetAccount({ targetId: driver.id, account, config, prior });
+  } catch (err) {
+    die(err.message);
+  }
   const effectivePermissions = permissions || resolveEffectivePermissions(config, driver.id);
   const resolvedCfg = resolveJobModelAndEffort({ driver, model, effort, config, prior });
   const id = makeJobId(driver.id);
   const paths = buildJobArtifactPaths(path.join(workspaceStateDir(root), 'jobs'), id);
 
+  const hasExplicitAccount = account !== undefined || prior?.account === null;
   const baseMeta = {
     readonly: Boolean(readonly),
     permissions: effectivePermissions,
@@ -119,6 +128,12 @@ export function launchDetachedJob({
     effort_inherit: driver.id !== 'agy' && resolvedCfg.effort === null,
     timeout,
     cwd,
+    ...(resolvedAccount.account
+      ? { account: resolvedAccount.account }
+      : hasExplicitAccount
+        ? { account: null }
+        : {}),
+    ...(explicitConfigPath ? { explicit_config_path: path.resolve(explicitConfigPath) } : {}),
     ...resolveCallerAttribution(callerHost, callerSessionId),
   };
   const spec = {
@@ -287,6 +302,15 @@ function publishWorkerStartup(jobId, root) {
   process.stderr.write(`[cospan] worker started ${jobId} pid=${process.pid}\n`);
 }
 
+function resolveWorkerAccount(spec, targetId) {
+  if (!spec.account) return { account: null, env: null, fileAuth: false };
+  const { config } = loadEffectiveConfig({
+    workspaceRoot: spec.root,
+    explicitConfigPath: spec.explicit_config_path || null,
+  });
+  return resolveTargetAccount({ targetId, account: spec.account, config });
+}
+
 export async function cmdWorker(jobId) {
   setWorkerMode(true);
   const started = Date.now();
@@ -311,6 +335,7 @@ export async function cmdWorker(jobId) {
     if (controller.signal.aborted)
       throw Object.assign(new Error('Execution canceled.'), { reason: 'canceled' });
 
+    const accountInfo = resolveWorkerAccount(spec, driver.id);
     const beforePorcelain = gitPorcelain(spec.cwd);
     const wrappedPrompt = wrapPrompt({
       prompt: spec.prompt,
@@ -331,7 +356,10 @@ export async function cmdWorker(jobId) {
       readonly: spec.readonly,
       permissions: spec.permissions || 'unrestricted',
       conversationId: spec.conversation_id,
+      fileAuth: accountInfo.fileAuth,
     });
+    const childEnv =
+      accountInfo.env || inv.env ? { ...process.env, ...accountInfo.env, ...inv.env } : process.env;
     const spawnCmd = buildSpawnCommand(spec.binary, inv.args);
     const rememberSession = (convId) => rememberWorkerSession(jobId, driver.id, convId, root);
 
@@ -342,6 +370,7 @@ export async function cmdWorker(jobId) {
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       stdinText: inv.stdinText,
       cwd: inv.cwd || spec.cwd,
+      env: childEnv,
       job,
       budget: durationToMs(spec.timeout),
       signal: controller.signal,

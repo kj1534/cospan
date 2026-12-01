@@ -5,6 +5,7 @@ import {
   buildSpawnCommand,
   loadEffectiveConfig,
   resolveEffectivePermissions,
+  resolveTargetAccount,
   resolveTargetBinary,
 } from '../targets.mjs';
 import {
@@ -70,6 +71,7 @@ export async function cmdSend(opts) {
     raw: Boolean(opts.raw),
     model: opts.model,
     effort: opts.effort,
+    account: opts.account,
     timeout,
     cwd: process.cwd(),
   });
@@ -78,7 +80,8 @@ export async function cmdSend(opts) {
   const summary =
     `target=${record.target}, access=${access}, permissions=${record.permissions}, ` +
     `model=${record.model || 'default'}` +
-    (record.effort ? `, effort=${record.effort}` : '');
+    (record.effort ? `, effort=${record.effort}` : '') +
+    (record.account ? `, account=${record.account}` : '');
 
   if (opts.wait) {
     return waitForLaunchedJob(record, { root, timeout, detail: summary });
@@ -94,6 +97,7 @@ export async function cmdSend(opts) {
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
+        ...(record.account ? { account: record.account } : {}),
         timeout: record.timeout,
         started_at: record.started_at,
       }) + '\n'
@@ -150,13 +154,17 @@ async function stopForegroundTree(child, killSignal, initialRows = null) {
   }
 }
 
-function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeoutMs }) {
+function runForegroundChild(
+  spawnCmd,
+  { cwd, env = process.env, stdinText, driverId, timeout, timeoutMs }
+) {
   return new Promise((resolve) => {
     const hasStdin = stdinText !== null && stdinText !== undefined;
     let child;
     try {
       child = spawn(spawnCmd.cmd, spawnCmd.args, {
         cwd,
+        env,
         stdio: [hasStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         windowsHide: true,
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
@@ -261,10 +269,19 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
   });
 }
 
-async function executeForegroundAsk(driver, binary, inv, workspace, timeout, timeoutMs) {
+async function executeForegroundAsk(
+  driver,
+  binary,
+  inv,
+  workspace,
+  timeout,
+  timeoutMs,
+  env = process.env
+) {
   const spawnCmd = buildSpawnCommand(binary, inv.args);
   const res = await runForegroundChild(spawnCmd, {
     cwd: inv.cwd || workspace,
+    env,
     stdinText: inv.stdinText,
     driverId: driver.id,
     timeout,
@@ -309,6 +326,12 @@ export async function cmdAsk(opts) {
     workspaceRoot: workspace,
     explicitConfigPath: opts.config,
   });
+  let accountInfo;
+  try {
+    accountInfo = resolveTargetAccount({ targetId: driver.id, account: opts.account, config });
+  } catch (err) {
+    die(err.message);
+  }
   const permissions = resolveEffectivePermissions(config, driver.id, {
     restricted: Boolean(opts.restricted),
     unrestricted: Boolean(opts.unrestricted),
@@ -328,15 +351,27 @@ export async function cmdAsk(opts) {
     workspace,
     readonly: true,
     permissions,
+    fileAuth: accountInfo.fileAuth,
   });
+  const childEnv =
+    accountInfo.env || inv.env ? { ...process.env, ...accountInfo.env, ...inv.env } : process.env;
 
   const t0 = Date.now();
-  const parsed = await executeForegroundAsk(driver, binary, inv, workspace, timeout, timeoutMs);
+  const parsed = await executeForegroundAsk(
+    driver,
+    binary,
+    inv,
+    workspace,
+    timeout,
+    timeoutMs,
+    childEnv
+  );
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
   maybeEmitUpdateNotice(config);
   process.stderr.write(
     `[cospan] ask target=${driver.id} model=${resolvedCfg.model || 'default'}` +
       (resolvedCfg.effort ? ` effort=${resolvedCfg.effort}` : '') +
+      (accountInfo.account ? ` account=${accountInfo.account}` : '') +
       ` permissions=${permissions} duration=${elapsed}s\n`
   );
   process.stdout.write((parsed.response || '').trimEnd() + '\n');
@@ -393,9 +428,10 @@ export async function cmdContinue(opts) {
   const targetCwd = resolveExistingJobCwd(prev, jobRoot);
   const prompt = readTaskPrompt(opts);
   const timeout = validateSendTimeout(opts.timeout || prev.timeout);
+  const explicitConfigPath = opts.config || prev.explicit_config_path || null;
   const { config } = loadEffectiveConfig({
     workspaceRoot: jobRoot,
-    explicitConfigPath: opts.config,
+    explicitConfigPath,
   });
   maybeEmitUpdateNotice(config);
   const record = launchDetachedJob({
@@ -403,10 +439,11 @@ export async function cmdContinue(opts) {
     prompt,
     readonly: opts.readonly !== undefined ? Boolean(opts.readonly) : Boolean(prev.readonly),
     permissions: pickExplicitPermission(opts, prev.permissions || null),
-    explicitConfigPath: opts.config,
+    explicitConfigPath,
     raw: opts.raw !== undefined ? Boolean(opts.raw) : Boolean(prev.raw),
     model: opts.model,
     effort: opts.effort,
+    account: opts.account,
     prior: prev,
     timeout,
     conversationId: prev.conversation_id,
@@ -414,7 +451,9 @@ export async function cmdContinue(opts) {
     cwd: targetCwd,
   });
 
-  const detail = `continuing ${prev.id} on ${record.target}, session=${record.conversation_id}`;
+  const detail =
+    `continuing ${prev.id} on ${record.target}, session=${record.conversation_id}` +
+    (record.account ? `, account=${record.account}` : '');
   if (opts.wait) {
     return waitForLaunchedJob(record, { root: repoRoot(targetCwd), timeout, detail });
   }
@@ -431,6 +470,7 @@ export async function cmdContinue(opts) {
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
+        ...(record.account ? { account: record.account } : {}),
       }) + '\n'
     );
     return;
@@ -457,29 +497,32 @@ export async function cmdRestart(opts) {
   const spec = JSON.parse(fs.readFileSync(prev.spec_file, 'utf8'));
   const targetCwd = resolveExistingJobCwd(prev, jobRoot, spec.cwd);
   const timeout = validateSendTimeout(opts.timeout || spec.timeout);
+  const explicitConfigPath = opts.config || spec.explicit_config_path || null;
   const record = launchDetachedJob({
     target: spec.target,
     prompt: spec.prompt,
     readonly: spec.readonly,
     permissions: pickExplicitPermission(opts, spec.permissions || null),
-    explicitConfigPath: opts.config,
+    explicitConfigPath,
     raw: spec.raw,
     model: opts.model,
     effort: opts.effort,
+    account: opts.account,
     prior: spec,
     timeout,
     restartedFrom: prev.id,
     cwd: targetCwd,
   });
+  const targetDetail = record.target + (record.account ? `, account=${record.account}` : '');
   if (opts.wait) {
     return waitForLaunchedJob(record, {
       root: repoRoot(targetCwd),
       timeout,
-      detail: `restarted ${prev.id} on ${record.target}`,
+      detail: `restarted ${prev.id} on ${targetDetail}`,
     });
   }
   process.stdout.write(
-    `Restarted ${prev.id} as new job ${record.id} (${record.target}).\n` +
+    `Restarted ${prev.id} as new job ${record.id} (${targetDetail}).\n` +
       `Collect with: cospan wait ${record.id}\n`
   );
 }
