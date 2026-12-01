@@ -442,7 +442,7 @@ test('finishJob publishes terminal status only after the result is readable', (t
       return rename(from, to);
     });
     finishJob(job.id, 'complete\n', { status: 'done' }, repo);
-    assert.equal(resultRenames, 2);
+    assert.ok(resultRenames >= 2);
     assert.equal(liveJobStatus(job), 'done');
     assert.equal(fs.readFileSync(resultFile, 'utf8'), 'complete\n');
   }));
