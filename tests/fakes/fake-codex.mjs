@@ -3,11 +3,86 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version') || argv.includes('-V')) {
   process.stdout.write('codex-cli 0.167.2-fake\n');
   process.exit(0);
+}
+
+function isAppServerInvocation(args) {
+  let i = 0;
+  while (args[i] === '-c' && i + 1 < args.length) i += 2;
+  return args[i] === 'app-server' && args[i + 1] === '--listen' && args[i + 2] === 'stdio://';
+}
+
+function appServerQuotaResult() {
+  return {
+    rateLimitsByLimitId: {
+      codex: {
+        limitId: 'codex',
+        planType: process.env.FAKE_CODEX_PLAN || 'pro',
+        primary: {
+          usedPercent: Number(process.env.FAKE_CODEX_USED_5H ?? 12),
+          windowDurationMins: 300,
+          resetsAt: Number(process.env.FAKE_CODEX_RESET_5H ?? 1893456000),
+        },
+        secondary: {
+          usedPercent: Number(process.env.FAKE_CODEX_USED_7D ?? 25),
+          windowDurationMins: 10080,
+          resetsAt: Number(process.env.FAKE_CODEX_RESET_7D ?? 1893888000),
+        },
+      },
+    },
+    ordinaryUsageAllowed: true,
+  };
+}
+
+async function runAppServer(args) {
+  if (process.env.FAKE_CODEX_QUOTA_LOG) {
+    fs.appendFileSync(
+      process.env.FAKE_CODEX_QUOTA_LOG,
+      JSON.stringify({ argv: args, codex_home: process.env.CODEX_HOME || null }) + '\n'
+    );
+  }
+  const mode = process.env.FAKE_CODEX_QUOTA_MODE || 'ok';
+  if (mode === 'exit_early') process.exit(1);
+  if (mode === 'hang') {
+    process.stdin.resume();
+    setInterval(() => {}, 1 << 30);
+    await new Promise(() => {});
+  }
+  const write = (message) => process.stdout.write(JSON.stringify(message) + '\n');
+  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of lines) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (message.id === 1 && message.method === 'initialize') {
+      if (mode === 'error_init') {
+        write({ id: 1, error: { code: -32000, message: 'secret init error' } });
+      } else {
+        write({ id: 1, result: { userAgent: 'fake-codex' } });
+      }
+    } else if (message.id === 2 && message.method === 'account/rateLimits/read') {
+      if (mode === 'error_quota') {
+        write({ id: 2, error: { code: -32000, message: 'secret quota error' } });
+      } else if (mode === 'empty') {
+        write({ id: 2, result: { rateLimits: {} } });
+      } else {
+        write({ id: 2, result: appServerQuotaResult() });
+      }
+    }
+  }
+  process.exit(0);
+}
+
+if (isAppServerInvocation(argv)) {
+  await runAppServer(argv);
 }
 
 if (argv[0] !== 'exec') {
