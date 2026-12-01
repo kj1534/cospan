@@ -154,7 +154,8 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `- **${launchTitle}:**\n` +
     `  \`\`\`bash\n` +
     `  ${cmd} send --to ${targetId}${waitFlag} [--readonly] [--restricted] [--raw] \\\n` +
-    `    [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] --prompt "<task>"\n` +
+    `    [--account <alias>] [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] ` +
+    `--prompt "<task>"\n` +
     `  \`\`\`\n` +
     `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
     `and tool caches never stall on ${doc.permissionBoundary ? 'CLI permission' : 'OS sandbox'} ` +
@@ -168,12 +169,14 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `deltas are appended to the result).\n` +
     `  - Add \`--raw\` only when passing a pre-framed machine protocol prompt with zero ` +
     `envelope wrapping.\n` +
+    `  - Use \`--account <alias>\` (on \`send\`, \`ask\`, \`continue\`, or \`restart\`) to ` +
+    `select a profile under \`accounts.${targetId}\` (or \`--account default\` to reset).\n` +
     `  - For multi-paragraph prompts, write to a scratch file and pass \`--prompt-file <path>\` ` +
     `(or pipe via \`--stdin\`).\n` +
     `  - ${formatModelsContractNote(targetId, doc)}\n\n` +
     `- **Fast zero-tool foreground check (\`ask\`, seconds-long factual Q&A only):**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} ask --to ${targetId} --prompt "<short question>"\n` +
+    `  ${cmd} ask --to ${targetId} [--account <alias>] --prompt "<short question>"\n` +
     `  \`\`\`\n\n` +
     renderAgyWaitRecipeSection(cmd, useInlineWait)
   );
@@ -225,6 +228,8 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = proce
     `--prompt "<delta follow-up instructions>"\n` +
     `  \`\`\`\n` +
     `  ${continueNote}` +
+    `  - Inherits the prior job's account by default; pass \`--account <alias>\` to switch ` +
+    `or \`--account default\` to reset.\n` +
     `- **Bounded progress peek (<= 8 KiB JSON with \`phase\` & \`touched_files\`, ` +
     `only if the user asks mid-flight):**\n` +
     `  \`\`\`bash\n` +
@@ -329,6 +334,9 @@ function renderCodexMcpDetails(targetId, doc) {
     `${doc.permissionBoundary || 'strict OS sandboxing'} (defaults to \`unrestricted\`)\n` +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
+    `   - \`account\` *(optional)*: alias configured under \`accounts.${targetId}\` ` +
+    `(or \`"default"\` / \`"inherit"\` to reset; \`cospan_continue\` inherits the prior ` +
+    `job's account when omitted)\n` +
     `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
     `2. **Collect (\`cospan_wait\`):**\n` +
     `   Call MCP tool \`cospan_wait\` with ` +
