@@ -149,6 +149,13 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
   const launchTitle = useInlineWait
     ? 'Managed delegation (`send --wait`, default for any real task or tool-using work)'
     : 'Background session (`send`, default for any real task or tool-using work)';
+  const quotaBullet =
+    targetId === 'codex' || targetId === 'codebuddy'
+      ? `- **Preflight quota check:** Run \`${cmd} quota --to ${targetId}\` before dispatch ` +
+        `to inspect live ${
+          targetId === 'codex' ? '5h/7d quota & reset countdowns' : 'credit balance'
+        }.\n\n`
+      : '';
   return (
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
@@ -178,6 +185,7 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `  \`\`\`bash\n` +
     `  ${cmd} ask --to ${targetId} [--account <alias>] --prompt "<short question>"\n` +
     `  \`\`\`\n\n` +
+    quotaBullet +
     renderAgyWaitRecipeSection(cmd, useInlineWait)
   );
 }
