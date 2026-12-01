@@ -182,6 +182,43 @@ function resolveInitConfigPath(opts, root) {
   return globalConfigFilePath();
 }
 
+const REDACTED = '[REDACTED]';
+
+function redactAccountEntry(entry) {
+  if (typeof entry === 'string') return REDACTED;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+  const out = { ...entry };
+  if (Object.hasOwn(out, 'codex_home')) out.codex_home = REDACTED;
+  if (Object.hasOwn(out, 'auth_file')) out.auth_file = REDACTED;
+  if (out.env && typeof out.env === 'object' && !Array.isArray(out.env)) {
+    const maskedEnv = {};
+    for (const key of Object.keys(out.env)) maskedEnv[key] = REDACTED;
+    out.env = maskedEnv;
+  }
+  return out;
+}
+
+function redactAccountsConfig(config, overrides) {
+  const safeConfig = structuredClone(config);
+  if (safeConfig?.accounts && typeof safeConfig.accounts === 'object') {
+    for (const [targetId, group] of Object.entries(safeConfig.accounts)) {
+      if (!group || typeof group !== 'object' || Array.isArray(group)) continue;
+      const maskedGroup = {};
+      for (const [alias, entry] of Object.entries(group)) {
+        maskedGroup[alias] = redactAccountEntry(entry);
+      }
+      safeConfig.accounts[targetId] = maskedGroup;
+    }
+  }
+  const safeOverrides = {};
+  for (const [key, info] of Object.entries(overrides || {})) {
+    safeOverrides[key] = key.startsWith('accounts.')
+      ? { ...info, value: redactAccountEntry(info.value) }
+      : info;
+  }
+  return { config: safeConfig, overrides: safeOverrides };
+}
+
 function printConfigOverridesSummary(overrides) {
   const entries = Object.entries(overrides || {});
   if (!entries.length) {
@@ -212,11 +249,17 @@ export function cmdConfig(opts) {
     return;
   }
 
-  const { config, loadedFiles, sources, overrides } = loadEffectiveConfig({
+  const {
+    config: rawConfig,
+    loadedFiles,
+    sources,
+    overrides: rawOverrides,
+  } = loadEffectiveConfig({
     workspaceRoot: root,
     explicitConfigPath: opts.config,
   });
-  const staleOverrides = detectStaleConfigOverrides(overrides);
+  const staleOverrides = detectStaleConfigOverrides(rawOverrides);
+  const { config, overrides } = redactAccountsConfig(rawConfig, rawOverrides);
   const payload = {
     home_dir: cospanHomeDir(),
     trajectory_dir: workspaceTrajectoryDir(root),

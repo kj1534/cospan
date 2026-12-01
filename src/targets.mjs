@@ -16,6 +16,7 @@ export {
   workspaceConfigCandidates,
   loadEffectiveConfig,
   resolveEffectivePermissions,
+  resolveTargetAccount,
   ensureDefaultGlobalConfig,
   resolveJobModelAndEffort,
   writeConfigTemplate,
