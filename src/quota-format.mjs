@@ -58,9 +58,11 @@ function formatCodex(result, label, localDay) {
 function formatCodebuddy(result, label, localDay) {
   const source = [result.source, result.kind, result.domain].filter(Boolean).join(', ');
   const credits =
-    result.total_credits == null
-      ? `used=${result.used_credits ?? 'unknown'}`
-      : `remaining=${result.remaining_credits}/${result.total_credits}`;
+    result.total_credits != null
+      ? `remaining=${result.remaining_credits}/${result.total_credits}`
+      : result.remaining_credits != null
+        ? `remaining=${result.remaining_credits}`
+        : `used=${result.used_credits ?? 'unknown'}`;
   const packages =
     result.kind === 'personal' && result.package_count != null
       ? `, pkgs=${result.package_count}`

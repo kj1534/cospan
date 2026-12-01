@@ -67,15 +67,19 @@ function finiteNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function roundCredits(value) {
+  return value === null ? null : Number(value.toFixed(2));
+}
+
 function normalizeEnterprise(data, nowMs) {
   const used = finiteNumber(data.credit ?? 0);
   const total = finiteNumber(data.limitNum ?? 0);
   const remaining = used === null || total === null ? null : Math.max(0, total - used);
   const reset = parseResetTime(data.cycleResetTime || data.cycleEndTime);
   return {
-    used_credits: used,
-    total_credits: total,
-    remaining_credits: remaining,
+    used_credits: roundCredits(used),
+    total_credits: roundCredits(total),
+    remaining_credits: roundCredits(remaining),
     ...quotaResetFields(reset, nowMs),
   };
 }
@@ -94,9 +98,9 @@ function normalizePersonal(data, nowMs) {
     if (reset !== null) firstReset = Math.min(firstReset, reset);
   }
   return {
-    used_credits: packages.length ? used : finiteNumber(data.TotalDosage),
-    total_credits: packages.length ? total : null,
-    remaining_credits: packages.length ? remaining : null,
+    used_credits: packages.length ? roundCredits(used) : null,
+    total_credits: packages.length ? roundCredits(total) : null,
+    remaining_credits: roundCredits(packages.length ? remaining : finiteNumber(data.TotalDosage)),
     package_count: packages.length,
     ...quotaResetFields(firstReset, nowMs),
   };

@@ -405,9 +405,9 @@ test('codebuddy personal billing sums packages and falls back to TotalDosage', a
     });
     const [dosage] = JSON.parse(fallback.stdout).results;
     assert.equal(dosage.package_count, 0);
-    assert.equal(dosage.used_credits, 77);
+    assert.equal(dosage.used_credits, null);
     assert.equal(dosage.total_credits, null);
-    assert.equal(dosage.remaining_credits, null);
+    assert.equal(dosage.remaining_credits, 77);
   } finally {
     await closeServer(server);
     rmTree(root);
