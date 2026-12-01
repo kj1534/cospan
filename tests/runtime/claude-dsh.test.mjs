@@ -32,6 +32,7 @@ function runCospan(args, { cwd, env = {}, input } = {}) {
       CODEX_BIN: FAKE_CODEX,
       CLAUDE_BIN: FAKE_CLAUDE,
       DSH_BIN: FAKE_DSH,
+      CODEBUDDY_BIN: FAKE_FILES.codebuddy,
       COSPAN_CONFIG_DIR: cfgDir,
       ...env,
     },
@@ -187,7 +188,7 @@ test('unauthenticated claude/dsh errors surface and doctor --check verifies all 
     assert.equal(docOk.code, 0, docOk.stderr);
     const parsedDoc = JSON.parse(docOk.stdout);
     assert.equal(parsedDoc.contracts_ok, true);
-    for (const id of ['agy', 'codex', 'claude', 'dsh']) {
+    for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
       assert.equal(parsedDoc.targets[id].driverReady, true);
       assert.equal(parsedDoc.contracts[id].ok, true);
     }

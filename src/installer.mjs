@@ -87,7 +87,7 @@ export function installForAgyHost({
     version: PACKAGE_VERSION,
     description:
       'Persona-free point-to-point headless delegation primitive across ' +
-      'Antigravity (agy), OpenAI Codex, Claude Code, and DeepSeek Harness (dsh).',
+      'Antigravity (agy), OpenAI Codex, Claude Code, DeepSeek Harness (dsh), and CodeBuddy.',
     ...(hasIconSvg ? { logo: 'assets/icon.svg' } : {}),
     author: 'Keli Wen',
     repository: 'https://github.com/keli-wen/cospan',
@@ -169,7 +169,7 @@ function writeCodexBundleAtRoot({
     version: PACKAGE_VERSION,
     description:
       'Persona-free point-to-point headless delegation primitive for Codex ' +
-      '($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh + cospan MCP).',
+      '($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:codebuddy + cospan MCP).',
     keywords: (
       'cospan orchestration multi-agent coding-agent subagents code-review mcp ' +
       'agent-skills agy antigravity codex claude-code deepseek-harness dsh multi-harness delegation'
@@ -180,7 +180,7 @@ function writeCodexBundleAtRoot({
       displayName: 'Cospan',
       shortDescription:
         'Delegate tasks point-to-point to headless harnesses across ' +
-        'Antigravity, Codex, Claude Code, and DeepSeek Harness.',
+        'Antigravity, Codex, Claude Code, DeepSeek Harness, and CodeBuddy.',
       developerName: 'Keli Wen',
       category: 'Developer Tools',
       capabilities: ['Skills', 'MCP'],

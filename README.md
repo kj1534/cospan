@@ -82,7 +82,7 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
 ## Install
 
-Requires **Node.js `>= 20`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`).
+Requires **Node.js `>= 20`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `codebuddy`, `dsh`).
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
@@ -140,12 +140,13 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 ## Harnesses
 
-| Harness                      | Ecosystem                   | Built-in model shortcuts                                         |
-| ---------------------------- | --------------------------- | ---------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
-| **Codex** (`codex`)          | OpenAI · GPT                | `sol`, `terra`, `astra`, `luna`                                  |
-| **Claude Code** (`claude`)   | Anthropic · Claude          | `sonnet`, `opus`, `haiku`, `fable`                               |
-| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
+| Harness                      | Ecosystem                          | Built-in model shortcuts                                         |
+| ---------------------------- | ---------------------------------- | ---------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude           | `flash`, `neon`, `carbon`, `argon`, `hydrogen`, `opus`, `sonnet` |
+| **Codex** (`codex`)          | OpenAI · GPT                       | `sol`, `terra`, `astra`, `luna`                                  |
+| **Claude Code** (`claude`)   | Anthropic · Claude                 | `sonnet`, `opus`, `haiku`, `fable`                               |
+| **CodeBuddy** (`codebuddy`)  | Tencent · HY, GLM, Kimi & DeepSeek | `flash`, `pro`, `glm`, `kimi`                                    |
+| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers        | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>`   |
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 

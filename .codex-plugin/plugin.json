@@ -1,7 +1,7 @@
 {
   "name": "cospan",
   "version": "0.1.3",
-  "description": "Persona-free point-to-point headless delegation primitive for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh + cospan MCP).",
+  "description": "Persona-free point-to-point headless delegation primitive for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:codebuddy + cospan MCP).",
   "keywords": [
     "cospan",
     "orchestration",
@@ -24,7 +24,7 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Cospan",
-    "shortDescription": "Delegate tasks point-to-point to headless harnesses across Antigravity, Codex, Claude Code, and DeepSeek Harness.",
+    "shortDescription": "Delegate tasks point-to-point to headless harnesses across Antigravity, Codex, Claude Code, DeepSeek Harness, and CodeBuddy.",
     "developerName": "Keli Wen",
     "category": "Developer Tools",
     "capabilities": [

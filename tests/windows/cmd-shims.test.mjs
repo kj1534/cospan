@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { installForCodexHost } from '../../src/installer.mjs';
+import { buildSpawnCommand } from '../../src/targets.mjs';
 import {
   buildChildEnv,
   createCmdShimFixture,
@@ -20,7 +21,7 @@ import {
 } from '../helpers/windows.mjs';
 
 test(
-  'win32 .cmd shims: doctor --check discovers all 4 targets, versions, and contracts',
+  'win32 .cmd shims: doctor --check discovers all 5 targets, versions, and contracts',
   WIN_ONLY,
   () => {
     const fx = createCmdShimFixture('cospan-win-doc-');
@@ -32,7 +33,7 @@ test(
       assert.equal(docRes.code, 0, `doctor stderr=${docRes.stderr}\nstdout=${docRes.stdout}`);
       const parsed = JSON.parse(docRes.stdout);
       assert.equal(parsed.contracts_ok, true, JSON.stringify(parsed.contracts, null, 2));
-      for (const id of ['agy', 'codex', 'claude', 'dsh']) {
+      for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
         assert.equal(parsed.targets[id].installed, true, `${id} should be discovered`);
         assert.match(parsed.targets[id].binary, /\.cmd$/i, `${id} should resolve to .cmd shim`);
         assert.ok(parsed.targets[id].version, `${id} version probe should succeed via .cmd shim`);
@@ -45,7 +46,7 @@ test(
 );
 
 test(
-  'win32 .cmd shims: ask and send+wait preserve cmd.exe-hostile prompts on codex and agy',
+  'win32 .cmd shims: send+wait preserve hostile prompts on codex, agy and codebuddy',
   WIN_ONLY,
   () => {
     const fx = createCmdShimFixture('cospan-win-cmd-');
@@ -64,7 +65,7 @@ test(
         'Line 3: trailing sentinel END_HOSTILE',
       ].join('\n');
 
-      for (const target of ['codex', 'agy']) {
+      for (const target of ['codex', 'agy', 'codebuddy']) {
         const sendRes = runCospan(['send', '--to', target, '--raw', '--stdin', '--json'], {
           cwd: fx.repo,
           env: fx.env,
@@ -130,6 +131,54 @@ test(
     }
   }
 );
+
+test('buildSpawnCommand win32 unwraps npm .cmd shims inside space-containing directories', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-cmd-space-'));
+  try {
+    const binDir = path.join(root, 'program files', 'tool bin');
+    const scriptsDir = path.join(binDir, 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.copyFileSync(FAKE_FILES.codebuddy, path.join(scriptsDir, 'fake codebuddy.mjs'));
+    const shim = writeNpmCmdShim(binDir, 'codebuddy', 'scripts\\fake codebuddy.mjs');
+    const args = ['-p', '--add-dir', '/workspace with spaces', '--model', 'glm-5.4'];
+    const spawnCmd = buildSpawnCommand(shim, args, 'win32');
+    assert.equal(spawnCmd.cmd, process.execPath);
+    assert.deepEqual(spawnCmd.args, [path.resolve(scriptsDir, 'fake codebuddy.mjs'), ...args]);
+    assert.equal(spawnCmd.windowsVerbatimArguments, false);
+  } finally {
+    rmTree(root);
+  }
+});
+
+test('buildSpawnCommand win32 routes native .cmd wrappers through ComSpec quoting', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-cmd-native-'));
+  const original = process.env.ComSpec;
+  try {
+    const binDir = path.join(root, 'native tools');
+    fs.mkdirSync(binDir, { recursive: true });
+    const cmdPath = path.join(binDir, 'native tool.cmd');
+    fs.writeFileSync(cmdPath, '@ECHO off\r\nECHO native wrapper\r\n', 'utf8');
+    process.env.ComSpec = 'C:\\Windows\\System32\\cmd.exe';
+
+    const args = ['-p', 'literal %OS% & | "quotes"', 'tail'];
+    const spawnCmd = buildSpawnCommand(cmdPath, args, 'win32');
+    assert.equal(spawnCmd.cmd, 'C:\\Windows\\System32\\cmd.exe');
+    assert.deepEqual(spawnCmd.args.slice(0, 3), ['/d', '/s', '/c']);
+    assert.equal(spawnCmd.windowsVerbatimArguments, true);
+    const line = spawnCmd.args[3];
+    assert.ok(line.startsWith('"') && line.endsWith('"'), line);
+    assert.ok(line.includes(`"${cmdPath}"`), line);
+    assert.ok(line.includes(' -p '), line);
+    assert.ok(line.includes('literal "^%"OS"^%"'), line);
+    assert.ok(line.includes('& | '), line);
+    assert.ok(line.includes('\\"quotes\\"'), line);
+    assert.ok(line.endsWith(' tail"'), line);
+  } finally {
+    if (original === undefined) delete process.env.ComSpec;
+    else process.env.ComSpec = original;
+    rmTree(root);
+  }
+});
 
 test(
   'win32 fallback discovery: discoverAllTargets finds %APPDATA%\\npm and .local\\bin shims',
