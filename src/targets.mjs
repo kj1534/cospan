@@ -101,12 +101,12 @@ const CANDIDATE_SPECS = {
   },
 };
 
-function isExecutableFile(filePath) {
+function isExecutableFile(filePath, { allowNodeScript = true } = {}) {
   if (!filePath) return false;
   try {
     const stat = fs.statSync(filePath);
     if (!stat.isFile()) return false;
-    if (/\.(mjs|cjs|js)$/i.test(filePath)) return true;
+    if (allowNodeScript && /\.(mjs|cjs|js)$/i.test(filePath)) return true;
     if (process.platform !== 'win32') fs.accessSync(filePath, fs.constants.X_OK);
     return true;
   } catch {
@@ -123,12 +123,12 @@ function resolveWithExts(stem, platform = process.platform) {
   return null;
 }
 
-function whichBinary(binName) {
-  const pathEnv = process.env.PATH || '';
+function whichBinary(binName, env = process.env, platform = process.platform) {
+  const pathEnv = env.PATH || '';
   const dirs = pathEnv.split(path.delimiter).filter(Boolean);
   for (const rawDir of dirs) {
     const dir = rawDir.replace(/^"|"$/g, '');
-    const found = resolveWithExts(path.join(dir, binName));
+    const found = resolveWithExts(path.join(dir, binName), platform);
     if (found) return found;
   }
   return null;
@@ -195,14 +195,16 @@ function quoteCmdArg(value) {
 }
 
 function hasEnvNodeShebang(binary) {
-  if (!binary || (!binary.includes('/') && !binary.includes(path.sep))) return false;
+  if (!isExecutableFile(binary, { allowNodeScript: false })) return false;
   let fd;
   try {
     fd = fs.openSync(binary, 'r');
     const buf = Buffer.alloc(256);
     const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
     if (bytes < 2 || buf[0] !== 0x23 || buf[1] !== 0x21) return false;
-    const firstLine = buf.subarray(0, bytes).toString('utf8').split(/\r?\n/, 1)[0];
+    const prefix = buf.subarray(0, bytes);
+    if (bytes === buf.length && !prefix.includes(0x0a)) return false;
+    const firstLine = prefix.toString('utf8').split(/\r?\n/, 1)[0];
     return /^#!\s*\/usr\/bin\/env(?:\s+-S)?\s+node\s*$/.test(firstLine);
   } catch {
     return false;
@@ -211,7 +213,7 @@ function hasEnvNodeShebang(binary) {
   }
 }
 
-export function buildSpawnCommand(binary, args, platform = process.platform) {
+export function buildSpawnCommand(binary, args, platform = process.platform, env = process.env) {
   if (/\.(mjs|cjs|js)$/i.test(binary)) {
     return { cmd: process.execPath, args: [binary, ...args], windowsVerbatimArguments: false };
   }
@@ -233,7 +235,13 @@ export function buildSpawnCommand(binary, args, platform = process.platform) {
       };
     }
   }
-  if (platform !== 'win32' && hasEnvNodeShebang(binary)) {
+  if (
+    platform !== 'win32' &&
+    binary &&
+    path.isAbsolute(binary) &&
+    !whichBinary('node', env, platform) &&
+    hasEnvNodeShebang(binary)
+  ) {
     return { cmd: process.execPath, args: [binary, ...args], windowsVerbatimArguments: false };
   }
   return { cmd: binary, args, windowsVerbatimArguments: false };
