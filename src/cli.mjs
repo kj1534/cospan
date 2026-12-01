@@ -2,6 +2,7 @@ import { die, durationToMs, JOB_EXIT_CODES, parseCliArgs, printHelp } from './cl
 import { cmdConfig, cmdDoctor, cmdInstall } from './commands/admin.mjs';
 import { cmdAsk, cmdContinue, cmdRestart, cmdSend } from './commands/dispatch.mjs';
 import { cmdCancel, cmdObserve, cmdResult, cmdStatus, cmdWait } from './commands/lifecycle.mjs';
+import { cmdQuota } from './commands/quota.mjs';
 import { repoRoot, workspaceStateDir } from './job-store.mjs';
 import { cmdWorker } from './job-worker.mjs';
 import { checkForUpdate, PACKAGE_VERSION } from './update-check.mjs';
@@ -18,6 +19,7 @@ const SUBCOMMAND_HANDLERS = {
   cancel: cmdCancel,
   restart: cmdRestart,
   status: cmdStatus,
+  quota: cmdQuota,
   config: cmdConfig,
   doctor: cmdDoctor,
   install: cmdInstall,
