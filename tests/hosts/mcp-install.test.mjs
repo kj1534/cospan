@@ -15,6 +15,8 @@ import {
 import {
   installForAgyHost,
   installForCodexHost,
+  LEGACY_AGY_SIDECARS,
+  pruneLegacyAgySidecars,
   writeJsonFileAtomic,
 } from '../../src/installer.mjs';
 import { TARGET_MODEL_SHORTCUTS } from '../../src/config.mjs';
@@ -22,13 +24,7 @@ import { listWorkspaceBoard } from '../../src/sidebar-state.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
 
-const {
-  agy: FAKE_AGY,
-  codex: FAKE_CODEX,
-  claude: FAKE_CLAUDE,
-  dsh: FAKE_DSH,
-  grok: FAKE_GROK,
-} = FAKE_FILES;
+const { agy: FAKE_AGY, codex: FAKE_CODEX } = FAKE_FILES;
 
 function assertVerbatimSkillContract(skillText, targetId) {
   const frontmatterMatch = /^---\n([\s\S]*?)\n---\n/.exec(skillText);
@@ -148,6 +144,12 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
     assert.doesNotMatch(agyDraw, /send --to codex --wait/);
   }
 }
+const INIT_PARAMS = {
+  protocolVersion: '2024-11-05',
+  capabilities: {},
+  clientInfo: { name: 'codex-mcp-client', version: '1.0.0' },
+};
+
 const MCP_CWD_SCHEMA_RE = /^(?:\.\/|\$\{PLUGIN_ROOT\}(?:\/|$)|\$\{PLUGIN_DATA\}(?:\/|$))/;
 
 async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir) {
@@ -190,16 +192,7 @@ async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir
         }
       });
       child.stdin.write(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'initialize',
-          params: {
-            protocolVersion: '2024-11-05',
-            capabilities: {},
-            clientInfo: { name: 'codex-mcp-client', version: '1.0.0' },
-          },
-        }) + '\n'
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: INIT_PARAMS }) + '\n'
       );
     });
     assert.equal(init.result.serverInfo.name, 'cospan');
@@ -214,22 +207,19 @@ async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir
 test('host installer mounts all detected targets and adheres to host schemas', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-install-'));
   try {
-    const mkTarget = (id, binary, version) => ({
-      id,
-      installed: true,
-      binary,
-      version,
-      phase: 1,
-      driverReady: true,
-    });
-    const discovered = {
-      agy: mkTarget('agy', FAKE_AGY, '1.5.5-fake'),
-      codex: mkTarget('codex', FAKE_CODEX, '0.167.2-fake'),
-      claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
-      dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
-      grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
-      codebuddy: mkTarget('codebuddy', FAKE_FILES.codebuddy, '2.185.0-fake'),
-    };
+    const discovered = Object.fromEntries(
+      [
+        ['agy', FAKE_AGY, '1.5.5-fake'],
+        ['codex', FAKE_CODEX, '0.167.2-fake'],
+        ['claude', FAKE_FILES.claude, '2.1.322-fake'],
+        ['dsh', FAKE_FILES.dsh, '0.2.2-rc.1-fake'],
+        ['grok', FAKE_FILES.grok, '1.0.93-fake'],
+        ['codebuddy', FAKE_FILES.codebuddy, '2.185.0-fake'],
+      ].map(([id, binary, version]) => [
+        id,
+        { id, installed: true, binary, version, phase: 1, driverReady: true },
+      ])
+    );
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
@@ -251,18 +241,12 @@ test('host installer mounts all detected targets and adheres to host schemas', a
     const agyManifest = JSON.parse(
       fs.readFileSync(path.join(agyRes.pluginDir, 'plugin.json'), 'utf8')
     );
-    const allowedAgyKeys = new Set([
-      'name',
-      'description',
-      'logo',
-      'suggestedPrompts',
-      'displayName',
-      'version',
-      'author',
-      'homepage',
-      'repository',
-      'disabled',
-    ]);
+    const allowedAgyKeys = new Set(
+      (
+        'name description logo suggestedPrompts displayName ' +
+        'version author homepage repository disabled'
+      ).split(' ')
+    );
     for (const key of Object.keys(agyManifest)) {
       assert.ok(allowedAgyKeys.has(key), `unexpected top-level key in agy plugin.json: ${key}`);
     }
@@ -410,11 +394,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     });
 
   try {
-    const init = await rpc('initialize', {
-      protocolVersion: '2024-11-05',
-      capabilities: {},
-      clientInfo: { name: 'codex-mcp-client', version: '1.0.0' },
-    });
+    const init = await rpc('initialize', INIT_PARAMS);
     assert.equal(init.result.serverInfo.name, 'cospan');
 
     const list = await rpc('tools/list', {});
@@ -426,49 +406,40 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     assert.equal(waitTool.inputSchema.properties.ids.type, 'array');
     assert.deepEqual(waitTool.inputSchema.required, ['cwd']);
 
-    const sendCall = await rpc('tools/call', {
-      name: 'cospan_send',
-      arguments: {
-        cwd: repo,
-        to: 'agy',
-        readonly: true,
-        prompt: 'Verify MCP delegation path',
-      },
+    const call = (name, args) => rpc('tools/call', { name, arguments: args });
+    const sendCall = await call('cospan_send', {
+      cwd: repo,
+      to: 'agy',
+      readonly: true,
+      prompt: 'Verify MCP delegation path',
     });
     assert.equal(sendCall.result.isError, false, JSON.stringify(sendCall));
     const sendInfo = JSON.parse(sendCall.result.content[0].text);
     assert.match(sendInfo.job_id, /^agy-/);
 
-    const waitCall = await rpc('tools/call', {
-      name: 'cospan_wait',
-      arguments: {
-        cwd: repo,
-        id: sendInfo.job_id,
-        timeout: '10s',
-      },
-    });
+    const waitCall = await call('cospan_wait', { cwd: repo, id: sendInfo.job_id, timeout: '10s' });
     assert.equal(waitCall.result.isError, false);
     assert.match(waitCall.result.content[0].text, /exit_code=0 status=done/);
     assert.match(waitCall.result.content[0].text, /Verify MCP delegation path/);
 
-    const sendCall2 = await rpc('tools/call', {
-      name: 'cospan_send',
-      arguments: { cwd: repo, to: 'codex', readonly: true, prompt: 'Verify MCP batch wait' },
+    const sendCall2 = await call('cospan_send', {
+      cwd: repo,
+      to: 'codex',
+      readonly: true,
+      prompt: 'Verify MCP batch wait',
     });
     const sendInfo2 = JSON.parse(sendCall2.result.content[0].text);
-    const batchWait = await rpc('tools/call', {
-      name: 'cospan_wait',
-      arguments: { cwd: repo, ids: [sendInfo.job_id, sendInfo2.job_id], timeout: '10s' },
+    const batchWait = await call('cospan_wait', {
+      cwd: repo,
+      ids: [sendInfo.job_id, sendInfo2.job_id],
+      timeout: '10s',
     });
     assert.equal(batchWait.result.isError, false);
     assert.match(batchWait.result.content[0].text, /exit_code=0 status=done/);
     assert.match(batchWait.result.content[0].text, /Verify MCP delegation path/);
     assert.match(batchWait.result.content[0].text, /Verify MCP batch wait/);
 
-    const emptyBatch = await rpc('tools/call', {
-      name: 'cospan_wait',
-      arguments: { cwd: repo, ids: [], timeout: '5s' },
-    });
+    const emptyBatch = await call('cospan_wait', { cwd: repo, ids: [], timeout: '5s' });
     assert.equal(emptyBatch.result.isError, true);
 
     const prevHome = process.env.COSPAN_HOME;
@@ -514,123 +485,157 @@ test('Grok Build plugin manifests expose valid catalog source and cospan stdio M
   assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'references', 'live-search.md')));
 });
 
-test('installForAgyHost atomically updates sidecar.json without deleting cospan_board', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-sidecar-atomic-'));
+const AGY_DISCOVERED = {
+  agy: { id: 'agy', installed: true, binary: FAKE_AGY, version: '1.5.5', phase: 1 },
+};
+
+function withTmp(prefix, fn) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   try {
-    const discovered = {
-      agy: { id: 'agy', installed: true, binary: FAKE_AGY, version: '1.5.5', phase: 1 },
-    };
-    const first = installForAgyHost({ discovered, pluginsRoot: tmp });
+    return fn(tmp);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+}
+
+test('installForAgyHost atomically updates sidecar.json and enforces boundary safety', () =>
+  withTmp('cospan-sidecar-atomic-', (tmp) => {
+    assert.deepEqual(LEGACY_AGY_SIDECARS, []);
+    const first = installForAgyHost({ discovered: AGY_DISCOVERED, pluginsRoot: tmp });
     const sidecarPath = first.sidecar;
     const sidecarDir = path.dirname(sidecarPath);
     const sidecarsRoot = path.dirname(sidecarDir);
     const initialDirIno = fs.statSync(sidecarDir).ino;
-
-    // Seed a legacy orphan sidecar alongside the live cospan_board directory.
-    const orphanDir = path.join(sidecarsRoot, 'legacy_board');
-    fs.mkdirSync(orphanDir, { recursive: true });
-    fs.writeFileSync(path.join(orphanDir, 'sidecar.json'), '{"legacy":true}\n');
-
-    // Reinstall must keep cospan_board directory intact (no recursive delete) and prune orphans.
-    const second = installForAgyHost({ discovered, pluginsRoot: tmp });
+    const mixedDir = path.join(sidecarsRoot, 'COSPAN_BOARD');
+    const thirdDir = path.join(sidecarsRoot, 'third_party');
+    const legacyDir = path.join(sidecarsRoot, 'legacy_board');
+    for (const [dir, file, body] of [
+      [mixedDir, 'marker.txt', 'keep'],
+      [thirdDir, 'sidecar.json', '{"thirdParty":true}\n'],
+      [legacyDir, 'sidecar.json', '{"legacy":true}\n'],
+    ]) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, file), body);
+    }
+    const second = installForAgyHost({ discovered: AGY_DISCOVERED, pluginsRoot: tmp });
     assert.equal(second.sidecar, sidecarPath);
     assert.equal(fs.statSync(sidecarDir).ino, initialDirIno);
-    assert.equal(fs.existsSync(orphanDir), false);
-    assert.deepEqual(fs.readdirSync(sidecarDir), ['sidecar.json']);
-    const manifest = JSON.parse(fs.readFileSync(sidecarPath, 'utf8'));
-    assert.equal(manifest.display_name, 'Cospan');
+    assert.equal(fs.readFileSync(path.join(mixedDir, 'marker.txt'), 'utf8'), 'keep');
+    assert.equal(fs.existsSync(path.join(thirdDir, 'sidecar.json')), true);
+    assert.equal(fs.existsSync(legacyDir), true);
+    pruneLegacyAgySidecars(sidecarsRoot, ['legacy_board', 'COSPAN_BOARD', 'cospan_board', '../x']);
+    assert.equal(fs.existsSync(legacyDir), false);
+    assert.equal(fs.readFileSync(path.join(mixedDir, 'marker.txt'), 'utf8'), 'keep');
+    assert.equal(fs.existsSync(path.join(thirdDir, 'sidecar.json')), true);
+    assert.equal(JSON.parse(fs.readFileSync(sidecarPath, 'utf8')).display_name, 'Cospan');
 
-    // On POSIX (non-root), verify failed overwrite preserves the existing sidecar.json.
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    const outside = path.join(tmp, 'outside');
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(outside, 'keep.txt'), 'safe');
+    const mk = (n) => path.join(tmp, `plugins-${n}`, 'cospan', 'sidecars');
+    const [scA, scB, scC] = ['a', 'b', 'c'].map(mk);
+    fs.mkdirSync(path.dirname(scA), { recursive: true });
+    fs.symlinkSync(outside, scA, linkType);
+    fs.mkdirSync(scB, { recursive: true });
+    fs.symlinkSync(outside, path.join(scB, 'cospan_board'), linkType);
+    fs.mkdirSync(scC, { recursive: true });
+    fs.writeFileSync(path.join(scC, 'cospan_board'), 'file');
+    for (const [n, re] of [
+      ['a', /symlink/],
+      ['b', /symlink/],
+      ['c', /non-directory/],
+    ]) {
+      const pluginsRoot = path.join(tmp, `plugins-${n}`);
+      assert.throws(() => installForAgyHost({ discovered: AGY_DISCOVERED, pluginsRoot }), re);
+    }
+    fs.symlinkSync(outside, path.join(scB, 'legacy_link'), linkType);
+    for (const args of [
+      [scB, ['legacy_link']],
+      [scA, ['keep.txt']],
+      [path.join(tmp, 'no'), ['x']],
+    ]) {
+      pruneLegacyAgySidecars(...args);
+    }
+    assert.equal(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8'), 'safe');
+
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       const priorText = fs.readFileSync(sidecarPath, 'utf8');
       fs.chmodSync(sidecarDir, 0o555);
+      fs.mkdirSync(path.join(scB, 'legacy_ro'));
+      fs.chmodSync(scB, 0o555);
       try {
         assert.throws(
-          () => installForAgyHost({ discovered, pluginsRoot: tmp }),
-          /failed to atomically write/
+          () => installForAgyHost({ discovered: AGY_DISCOVERED, pluginsRoot: tmp }),
+          /atomically/
         );
         assert.equal(fs.readFileSync(sidecarPath, 'utf8'), priorText);
+        assert.doesNotThrow(() => pruneLegacyAgySidecars(scB, ['legacy_ro']));
       } finally {
         fs.chmodSync(sidecarDir, 0o755);
+        fs.chmodSync(scB, 0o755);
       }
     }
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  }
-});
+  }));
 
-test('writeJsonFileAtomic avoids missing-file window and keeps old file on failure', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-json-atomic-'));
-  try {
-    const filePath = path.join(tmp, 'sidecars', 'cospan_board', 'sidecar.json');
-    const original = { display_name: 'Cospan', version: 1 };
-    writeJsonFileAtomic(filePath, original);
-    const originalText = fs.readFileSync(filePath, 'utf8');
+test('writeJsonFileAtomic uses retry paths, avoids missing-file window, and cleans tmp', () =>
+  withTmp('cospan-json-atomic-', (tmp) => {
+    const [origRead, origRename] = [fs.readFileSync, fs.renameSync];
+    try {
+      const filePath = path.join(tmp, 'sidecars', 'cospan_board', 'sidecar.json');
+      const original = { display_name: 'Cospan', version: 1 };
+      writeJsonFileAtomic(filePath, original);
+      const originalText = fs.readFileSync(filePath, 'utf8');
+      let [readFails, renameFails, rmFails] = [1, 1, 1];
+      fs.readFileSync = (...a) => {
+        if (readFails-- > 0) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+        return origRead(...a);
+      };
+      fs.renameSync = (...a) => {
+        if (renameFails-- > 0) throw Object.assign(new Error('perm'), { code: 'EPERM' });
+        return origRename(...a);
+      };
+      writeJsonFileAtomic(filePath, { display_name: 'Cospan', version: 2 });
+      [fs.readFileSync, fs.renameSync] = [origRead, origRename];
+      assert.deepEqual([readFails, renameFails], [-1, -1]);
+      assert.equal(JSON.parse(fs.readFileSync(filePath, 'utf8')).version, 2);
 
-    // Every step of an overwrite must see the existing manifest still present until rename.
-    const seenExists = [];
-    const trackedOps = {
-      mkdirSync: (...a) => fs.mkdirSync(...a),
-      writeFileSync: (...a) => {
-        seenExists.push(['before-write', fs.existsSync(filePath)]);
-        return fs.writeFileSync(...a);
-      },
-      readFileSync: (...a) => {
-        seenExists.push(['before-validate', fs.existsSync(filePath)]);
-        return fs.readFileSync(...a);
-      },
-      renameSync: (...a) => {
-        seenExists.push(['before-rename', fs.existsSync(filePath)]);
-        return fs.renameSync(...a);
-      },
-      rmSync: (...a) => fs.rmSync(...a),
-    };
-    writeJsonFileAtomic(filePath, { display_name: 'Cospan', version: 2 }, trackedOps);
-    assert.deepEqual(seenExists, [
-      ['before-write', true],
-      ['before-validate', true],
-      ['before-rename', true],
-    ]);
-    assert.equal(JSON.parse(fs.readFileSync(filePath, 'utf8')).version, 2);
-
-    // Reset to v1, then verify write, validation, and rename failures all preserve v1 & clean tmp.
-    writeJsonFileAtomic(filePath, original);
-    const failCases = [
-      {
-        label: 'write failure',
-        ops: {
-          ...fs,
-          writeFileSync: () => {
-            throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
-          },
-        },
-        pattern: /disk full/,
-      },
-      {
-        label: 'invalid JSON after write',
-        ops: {
-          ...fs,
-          readFileSync: () => '{"truncated":',
-        },
-        pattern: /failed to atomically write/,
-      },
-      {
-        label: 'rename failure',
-        ops: {
-          ...fs,
-          renameSync: () => {
-            throw Object.assign(new Error('file locked'), { code: 'EBUSY' });
-          },
-        },
-        pattern: /file locked/,
-      },
-    ];
-    for (const tc of failCases) {
-      assert.throws(() => writeJsonFileAtomic(filePath, { version: 99 }, tc.ops), tc.pattern);
-      assert.equal(fs.readFileSync(filePath, 'utf8'), originalText, tc.label);
-      assert.deepEqual(fs.readdirSync(path.dirname(filePath)), ['sidecar.json'], tc.label);
+      const seen = [];
+      const hook =
+        (fn, name) =>
+        (...a) => (seen.push([name, fs.existsSync(filePath)]), fn(...a));
+      writeJsonFileAtomic(filePath, original, {
+        ...fs,
+        writeFileSync: hook(fs.writeFileSync, 'write'),
+        readFileSync: hook(fs.readFileSync, 'read'),
+        renameSync: hook(fs.renameSync, 'rename'),
+      });
+      assert.deepEqual(seen, [
+        ['write', true],
+        ['read', true],
+        ['rename', true],
+      ]);
+      const retryRm = (...a) => {
+        if (rmFails-- > 0) throw Object.assign(new Error('rm busy'), { code: 'EACCES' });
+        return fs.rmSync(...a);
+      };
+      const boom = (msg, code) => () => {
+        throw Object.assign(new Error(msg), { code });
+      };
+      for (const [patch, re] of [
+        [{ writeFileSync: boom('full', 'ENOSPC') }, /full/],
+        [{ readFileSync: () => '{"bad":', rmSync: retryRm }, /atomically write/],
+        [{ renameSync: boom('locked', 'EBUSY') }, /locked/],
+      ]) {
+        assert.throws(
+          () => writeJsonFileAtomic(filePath, { version: 99 }, { ...fs, ...patch }),
+          re
+        );
+        assert.equal(fs.readFileSync(filePath, 'utf8'), originalText);
+        assert.deepEqual(fs.readdirSync(path.dirname(filePath)), ['sidecar.json']);
+      }
+      assert.equal(rmFails, -1);
+    } finally {
+      [fs.readFileSync, fs.renameSync] = [origRead, origRename];
     }
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  }
-});
+  }));
