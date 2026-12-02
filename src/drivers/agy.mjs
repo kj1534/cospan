@@ -91,9 +91,11 @@ export const agyDriver = {
     timeout,
     workspace,
     readonly = false,
+    noTools = false,
     permissions = 'unrestricted',
     conversationId = null,
   }) {
+    if (noTools) throw new Error('`--no-tools` is not supported for target "agy"');
     const format = kind === 'ask' ? 'json' : 'stream-json';
     const args = [
       '--model',

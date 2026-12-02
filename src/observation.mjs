@@ -51,6 +51,8 @@ function fallbackMinimalSnapshot(out) {
   return {
     job_id: excerpt(out.job_id || '', 256).text,
     target: excerpt(out.target || '', 64).text,
+    readonly: out.readonly,
+    no_tools: out.no_tools,
     status: out.status,
     result_file: excerpt(out.result_file || out.details?.result || '', 512).text,
     truncated: true,

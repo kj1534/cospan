@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
-import { getDriver } from '../drivers/index.mjs';
+import { assertNoToolsSupported, getDriver } from '../drivers/index.mjs';
 import {
   buildSpawnCommand,
   loadEffectiveConfig,
@@ -16,8 +16,9 @@ import {
   readTaskPrompt,
   validatePermissionsFlags,
   validateSendTimeout,
+  validateToolAccessFlags,
 } from '../cli-args.mjs';
-import { liveJobStatus, loadState, repoRoot, resolveJob } from '../job-store.mjs';
+import { jobAccessLabel, liveJobStatus, loadState, repoRoot, resolveJob } from '../job-store.mjs';
 import { launchDetachedJob } from '../job-worker.mjs';
 import { processTable, stopExecution } from '../process-tree.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from '../update-check.mjs';
@@ -52,7 +53,9 @@ function maybeEmitUpdateNotice(config) {
 export async function cmdSend(opts) {
   if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|grok|codebuddy|pi>`');
   validatePermissionsFlags(opts);
+  validateToolAccessFlags(opts);
   validateWaitFlags(opts);
+  if (opts.noTools) assertNoToolsSupported(getDriver(opts.to));
   const prompt = readTaskPrompt(opts);
   const timeout = validateSendTimeout(opts.timeout);
   const root = repoRoot(process.cwd());
@@ -66,6 +69,7 @@ export async function cmdSend(opts) {
     target: opts.to,
     prompt,
     readonly: Boolean(opts.readonly),
+    noTools: Boolean(opts.noTools),
     permissions,
     explicitConfigPath: opts.config,
     raw: Boolean(opts.raw),
@@ -76,7 +80,7 @@ export async function cmdSend(opts) {
     cwd: process.cwd(),
   });
 
-  const access = record.readonly ? 'readonly' : 'writable';
+  const access = jobAccessLabel(record);
   const summary =
     `target=${record.target}, access=${access}, permissions=${record.permissions}, ` +
     `model=${record.model || 'default'}` +
@@ -94,6 +98,7 @@ export async function cmdSend(opts) {
         target: record.target,
         status: record.status,
         readonly: record.readonly,
+        ...(record.no_tools ? { no_tools: true } : {}),
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
@@ -310,7 +315,9 @@ async function executeForegroundAsk(
 export async function cmdAsk(opts) {
   if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|grok|codebuddy|pi>`');
   validatePermissionsFlags(opts);
+  validateToolAccessFlags(opts);
   const driver = getDriver(opts.to);
+  if (opts.noTools) assertNoToolsSupported(driver);
   const binary = resolveTargetBinary(driver.id);
   if (!binary) {
     const hint = driver.installHint || '';
@@ -349,7 +356,8 @@ export async function cmdAsk(opts) {
     effort: resolvedCfg.effort,
     timeout,
     workspace,
-    readonly: true,
+    readonly: !opts.noTools,
+    noTools: Boolean(opts.noTools),
     permissions,
     fileAuth: accountInfo.fileAuth,
   });
@@ -372,6 +380,7 @@ export async function cmdAsk(opts) {
     `[cospan] ask target=${driver.id} model=${resolvedCfg.model || 'default'}` +
       (resolvedCfg.effort ? ` effort=${resolvedCfg.effort}` : '') +
       (accountInfo.account ? ` account=${accountInfo.account}` : '') +
+      (opts.noTools ? ' access=no-tools' : '') +
       ` permissions=${permissions} duration=${elapsed}s\n`
   );
   process.stdout.write((parsed.response || '').trimEnd() + '\n');
@@ -411,11 +420,19 @@ function resolveExistingJobCwd(job, fallbackRoot, explicitCwd = null) {
   return targetCwd;
 }
 
+function resolveToolAccess(opts, prior) {
+  if (opts.noTools) return { readonly: false, noTools: true };
+  if (opts.readonly) return { readonly: true, noTools: false };
+  return { readonly: Boolean(prior.readonly), noTools: Boolean(prior.no_tools) };
+}
+
 export async function cmdContinue(opts) {
   validatePermissionsFlags(opts);
+  validateToolAccessFlags(opts);
   validateWaitFlags(opts);
   const root = repoRoot();
   const { job: prev, root: jobRoot } = resolveContinuationSourceJob(opts, root);
+  if (opts.noTools) assertNoToolsSupported(getDriver(prev.target));
   if (liveJobStatus(prev) === 'running') {
     die(`job ${prev.id} is still running — wait for it or cancel it before continuing`);
   }
@@ -433,11 +450,10 @@ export async function cmdContinue(opts) {
     workspaceRoot: jobRoot,
     explicitConfigPath,
   });
-  maybeEmitUpdateNotice(config);
   const record = launchDetachedJob({
     target: prev.target,
     prompt,
-    readonly: opts.readonly !== undefined ? Boolean(opts.readonly) : Boolean(prev.readonly),
+    ...resolveToolAccess(opts, prev),
     permissions: pickExplicitPermission(opts, prev.permissions || null),
     explicitConfigPath,
     raw: opts.raw !== undefined ? Boolean(opts.raw) : Boolean(prev.raw),
@@ -450,6 +466,7 @@ export async function cmdContinue(opts) {
     continuedFrom: prev.id,
     cwd: targetCwd,
   });
+  maybeEmitUpdateNotice(config);
 
   const detail =
     `continuing ${prev.id} on ${record.target}, session=${record.conversation_id}` +
@@ -467,6 +484,7 @@ export async function cmdContinue(opts) {
         target: record.target,
         status: record.status,
         readonly: record.readonly,
+        ...(record.no_tools ? { no_tools: true } : {}),
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
@@ -483,6 +501,7 @@ export async function cmdContinue(opts) {
 
 export async function cmdRestart(opts) {
   validatePermissionsFlags(opts);
+  validateToolAccessFlags(opts);
   validateWaitFlags(opts);
   const prevId = opts._[0] || opts.id;
   if (!prevId) die('`restart` requires `<job-id>`');
@@ -495,13 +514,14 @@ export async function cmdRestart(opts) {
     die(`job ${prev.id} has no stored spec_file to restart`);
   }
   const spec = JSON.parse(fs.readFileSync(prev.spec_file, 'utf8'));
+  if (opts.noTools) assertNoToolsSupported(getDriver(spec.target));
   const targetCwd = resolveExistingJobCwd(prev, jobRoot, spec.cwd);
   const timeout = validateSendTimeout(opts.timeout || spec.timeout);
   const explicitConfigPath = opts.config || spec.explicit_config_path || null;
   const record = launchDetachedJob({
     target: spec.target,
     prompt: spec.prompt,
-    readonly: spec.readonly,
+    ...resolveToolAccess(opts, spec),
     permissions: pickExplicitPermission(opts, spec.permissions || null),
     explicitConfigPath,
     raw: spec.raw,

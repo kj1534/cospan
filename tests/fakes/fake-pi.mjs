@@ -68,7 +68,8 @@ const noSession = flags.has('--no-session');
 const session = resume || randomUUID();
 const model = flags.get('--model') ?? 'default';
 const thinking = flags.get('--thinking') ?? 'default';
-const tools = flags.get('--tools') ?? 'default';
+const noTools = flags.has('--no-tools');
+const tools = flags.get('--tools') ?? (noTools ? 'none' : 'default');
 const noMcp = flags.has('--no-mcp');
 const failMode = process.env.FAKE_PI_FAIL;
 const aborted = process.env.FAKE_PI_ABORT === '1';
@@ -82,10 +83,12 @@ emit('turn_start');
 const delay = Number(process.env.FAKE_PI_DELAY_MS || 0);
 if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
 
-emitTool('read', 'README.md');
-if (tools === 'default' && !flags.has('--no-tools')) {
-  emitTool('edit', 'updated.txt');
-  emitTool('write', 'created.txt');
+if (!noTools) {
+  emitTool('read', 'README.md');
+  if (tools === 'default') {
+    emitTool('edit', 'updated.txt');
+    emitTool('write', 'created.txt');
+  }
 }
 
 const text =

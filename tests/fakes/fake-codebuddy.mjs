@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 const HELP_TEXT = [
   '-p --print --output-format --add-dir --resume --model --effort',
   '-y --dangerously-skip-permissions --permission-mode --disallowedTools',
-  '--no-session-persistence',
+  '--no-session-persistence --tools',
 ].join(' ');
 
 function fail(message) {
@@ -24,6 +24,7 @@ function parseArgs(argv) {
     skipPerms: false,
     permissionMode: 'default',
     disallowedTools: [],
+    tools: 'default',
     noPersist: false,
     prompt: null,
   };
@@ -33,6 +34,7 @@ function parseArgs(argv) {
     '--model': 'model',
     '--effort': 'effort',
     '--permission-mode': 'permissionMode',
+    '--tools': 'tools',
   };
   const booleans = {
     '-p': 'print',
@@ -45,8 +47,11 @@ function parseArgs(argv) {
     const flag = argv[i];
     if (booleans[flag]) state[booleans[flag]] = true;
     else if (values[flag]) {
-      if (!argv[i + 1] || argv[i + 1].startsWith('-')) fail(`missing value for ${flag}`);
-      state[values[flag]] = argv[++i];
+      const value = argv[++i];
+      if (value === undefined || value.startsWith('-') || (!value && flag !== '--tools')) {
+        fail(`missing value for ${flag}`);
+      }
+      state[values[flag]] = value;
     } else if (flag === '--add-dir' || flag === '--disallowedTools') {
       const items = [];
       while (i + 1 < argv.length && !argv[i + 1].startsWith('-')) items.push(argv[++i]);
@@ -90,6 +95,7 @@ const summary =
   `Status: DONE\ncodebuddy_model=${state.model} effort=${state.effort} ` +
   `perm_mode=${state.permissionMode} skip_perms=${state.skipPerms} ` +
   `disallowed=${state.disallowedTools.join(',') || 'none'} no_persist=${state.noPersist} ` +
+  (state.tools === '' ? 'tools=none ' : '') +
   `resumed=${Boolean(state.resume)} session=${sessionId} workspace=${state.workspace} ` +
   `cwd=${process.cwd()}${authFile}\nprompt_echo=${prompt}`;
 const systemEvents = ['init', 'status', 'usage_update'].map((subtype) => ({
@@ -128,6 +134,7 @@ const conversationEvents = [
     message: { content: [{ type: 'text', text: summary }] },
   },
 ];
+if (state.tools === '') conversationEvents.splice(0, 2);
 const failed = process.env.FAKE_CODEBUDDY_FAIL === '1';
 const resultEvent = {
   type: 'result',

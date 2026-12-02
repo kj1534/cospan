@@ -29,15 +29,12 @@ export function resolveCodebuddyModelAndEffort({ kind = 'send', model, effort, c
   return { model: resolvedModel, effort: normalizeCodebuddyEffort(rawEffort) };
 }
 
-function buildCodebuddyPermissionFlags({ readonly, permissions }) {
+function buildCodebuddyPermissionFlags({ readonly, noTools, permissions }) {
+  const deniedTools = readonly && !noTools ? READONLY_DENIED_TOOLS : [];
   if (permissions !== 'restricted') {
-    return readonly
-      ? ['--dangerously-skip-permissions', ...READONLY_DENIED_TOOLS]
-      : ['--dangerously-skip-permissions'];
+    return ['--dangerously-skip-permissions', ...deniedTools];
   }
-  return readonly
-    ? ['--permission-mode', 'dontAsk', ...READONLY_DENIED_TOOLS]
-    : ['--permission-mode', 'acceptEdits'];
+  return ['--permission-mode', readonly ? 'dontAsk' : 'acceptEdits', ...deniedTools];
 }
 
 function extractTouchedFilesFromToolUse(toolName, input) {
@@ -215,6 +212,7 @@ function finalizeCodebuddyStream({
 
 export const codebuddyDriver = {
   id: 'codebuddy',
+  supportsNoTools: true,
   displayName: 'CodeBuddy CLI',
   installHint:
     'CodeBuddy CLI was not found. Install `@tencent-ai/codebuddy-code` ' +
@@ -235,16 +233,21 @@ export const codebuddyDriver = {
     effort,
     workspace,
     readonly = false,
+    noTools = false,
     permissions = 'unrestricted',
     conversationId = null,
   }) {
-    const effectiveReadonly = kind === 'ask' || Boolean(readonly);
+    const effectiveReadonly = kind === 'ask' || readonly || noTools;
     const formatFlags =
       kind === 'ask'
         ? ['--output-format', 'json', '--no-session-persistence']
         : ['--output-format', 'stream-json'];
     const resumeFlags = kind !== 'ask' && conversationId ? ['--resume', conversationId] : [];
-    const permFlags = buildCodebuddyPermissionFlags({ readonly: effectiveReadonly, permissions });
+    const permFlags = buildCodebuddyPermissionFlags({
+      readonly: effectiveReadonly,
+      noTools,
+      permissions,
+    });
     const modelFlags = [
       ...(model ? ['--model', model] : []),
       ...(effort ? ['--effort', effort] : []),
@@ -258,6 +261,7 @@ export const codebuddyDriver = {
       ...resumeFlags,
       ...permFlags,
       ...modelFlags,
+      ...(noTools ? ['--tools', ''] : []),
     ];
     return { args, stdinText: prompt, cwd: workspace };
   },

@@ -355,9 +355,11 @@ export const grokDriver = {
     effort = null,
     workspace,
     readonly = false,
+    noTools = false,
     permissions = 'unrestricted',
     conversationId = null,
   }) {
+    if (noTools) throw new Error('`--no-tools` is not supported for target "grok"');
     const effectiveReadonly = kind === 'ask' || Boolean(readonly);
     const format = kind === 'ask' ? 'json' : 'streaming-json';
     const resumeFlags = kind !== 'ask' && conversationId ? ['--resume', conversationId] : [];
