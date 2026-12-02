@@ -246,7 +246,7 @@ export function printHelp() {
     '  cospan restart <job-id> [--readonly] [--no-tools] [--wait]',
     '    [--timeout <dur>] [--account <alias>]',
     '  cospan status [<job-id>]',
-    '  cospan quota [--to codex|codebuddy] [--account <alias>] [--offline] [--timeout <ms>]',
+    '  cospan quota [--to codex|codebuddy|pi] [--account <alias>] [--offline] [--timeout <dur>]',
     '    [--config <path>] [--json]',
     '  cospan models [--to <target>] [--account <alias>] [--timeout <dur>]',
     '    [--config <path>] [--json]',

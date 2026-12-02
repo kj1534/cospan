@@ -70,12 +70,57 @@ function formatCodebuddy(result, label, localDay) {
   return `${label} (${source}): ${credits}${packages}${resetSuffix(result, localDay)}`;
 }
 
+function formatPiWindow(window, localDay) {
+  const percent =
+    window.remaining_percent == null ? 'unknown' : `${window.remaining_percent}% left`;
+  const amount =
+    window.display ??
+    (window.amount != null && window.limit != null
+      ? `${window.amount} / ${window.limit}`
+      : `${window.amount ?? 'unknown'}`);
+  const unit = window.unit ? ` ${window.unit}` : '';
+  const runsOut =
+    window.runs_out_in == null
+      ? ''
+      : window.runs_out_in === 'now'
+        ? ', ran out'
+        : `, runs out ${window.runs_out_in}`;
+  return `${window.name} ${percent} (${amount}${unit})${resetSuffix(window, localDay)}${runsOut}`;
+}
+
+function formatPiUpstream(upstream, localDay) {
+  const head = [upstream.provider, upstream.name !== upstream.provider ? upstream.name : null]
+    .filter(Boolean)
+    .join(' ');
+  if (upstream.error) return `${head}: error - ${upstream.error}`;
+  const meta = [upstream.plan, upstream.user].filter(Boolean).join(', ');
+  const windows = upstream.windows.map((window) => formatPiWindow(window, localDay));
+  const body = windows.length > 0 ? windows.join('; ') : 'no quota windows reported';
+  return `${head}${meta ? ` (${meta})` : ''}: ${body}`;
+}
+
+// pi aggregates several Magpie upstreams, so it renders as a header plus indented lines.
+function formatPi(result, label, localDay) {
+  if (result.upstream_count === 0) {
+    return [`${label} (${result.source}): no upstream quotas`];
+  }
+  const plural = result.upstream_count === 1 ? '' : 's';
+  const header = `${label} (${result.source}): ${result.upstream_count} upstream${plural}`;
+  return [
+    header,
+    ...result.upstreams.map((upstream) => `  ${formatPiUpstream(upstream, localDay)}`),
+  ];
+}
+
+const OK_FORMATTERS = { codex: formatCodex, codebuddy: formatCodebuddy };
+
 export function formatQuotaLines(results, queriedAt) {
   const localDay = formatLocalDateTime(new Date(queriedAt))?.slice(0, 10);
-  return results.map((result) => {
+  return results.flatMap((result) => {
     const label = `${result.target} [${result.account}]`;
-    if (!result.ok) return `${label} (${result.source || 'error'}): error - ${result.error}`;
-    if (result.target === 'codex') return formatCodex(result, label, localDay);
-    return formatCodebuddy(result, label, localDay);
+    if (!result.ok) return [`${label} (${result.source || 'error'}): error - ${result.error}`];
+    if (result.target === 'pi') return formatPi(result, label, localDay);
+    const formatter = OK_FORMATTERS[result.target];
+    return [formatter ? formatter(result, label, localDay) : `${label} (${result.source}): ok`];
   });
 }

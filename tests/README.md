@@ -31,6 +31,7 @@ Reuse existing helpers and fakes before writing new harnesses:
 - [`tests/helpers/paths.mjs`](helpers/paths.mjs): canonical `ROOT_DIR`, `SRC_DIR`, `TESTS_DIR`, `COSPAN_BIN`, `MCP_SERVER`, and `FAKE_FILES` (`agy`, `codex`, `claude`, `dsh`, `grok`).
 - [`tests/helpers/sidebar.mjs`](helpers/sidebar.mjs): `withTempWorkspaces`, `withTempWorkspace`, `runCospanInHome`, and `loadDshClientModule` (`window.__ModuleLoader__` + minimal React stub).
 - [`tests/helpers/windows.mjs`](helpers/windows.mjs): `WIN_ONLY`, `rmTree`, `buildChildEnv`, `makeTempGitRepo`, `createCmdShimFixture`, `runCospan`, and `spawnTracked`.
+- [`tests/helpers/quota.mjs`](helpers/quota.mjs): `quota` harness with sandboxed `HOME` (so the real `~/.pi/agent` Magpie credentials are never read), `runQuota`/`runQuotaAsync`, `writePiAgentDir`, and a mock Magpie `GET /magpie/quotas` server.
 - [`tests/fakes/`](fakes/): deterministic fake target CLIs (`fake-agy.mjs`, `fake-codex.mjs`, `fake-claude.mjs`, `fake-dsh.mjs`, `fake-grok.mjs`) mirroring real upstream flag/NDJSON contracts.
 
 ## 4. Verification Tiers, Cost & Blind Spots

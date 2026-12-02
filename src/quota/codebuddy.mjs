@@ -1,7 +1,13 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { quotaResetFields } from './quota-format.mjs';
+import { quotaResetFields } from './format.mjs';
+
+// The shared default account is only meaningful when a CodeBuddy auth file exists.
+export function shouldIncludeDefaultAccount(_config, aliases) {
+  return aliases.length === 0 || existsSync(defaultCodebuddyAuthPath());
+}
 
 export function defaultCodebuddyAuthPath(
   env = process.env,

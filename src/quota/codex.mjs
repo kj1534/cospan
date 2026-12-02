@@ -3,9 +3,9 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { requestCodexAppServer } from './codex-app-server.mjs';
-import { quotaResetFields } from './quota-format.mjs';
-import { resolveTargetBinary } from './targets.mjs';
+import { requestCodexAppServer } from '../codex-app-server.mjs';
+import { quotaResetFields } from './format.mjs';
+import { resolveTargetBinary } from '../targets.mjs';
 
 const PLAN_TYPES = new Set([
   'free',
