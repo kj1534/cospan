@@ -12,7 +12,11 @@ import {
   repoRoot,
   workspaceStateDir,
 } from '../../src/cli.mjs';
-import { installForAgyHost, installForCodexHost } from '../../src/installer.mjs';
+import {
+  installForAgyHost,
+  installForCodexHost,
+  writeJsonFileAtomic,
+} from '../../src/installer.mjs';
 import { TARGET_MODEL_SHORTCUTS } from '../../src/config.mjs';
 import { listWorkspaceBoard } from '../../src/sidebar-state.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
@@ -502,4 +506,125 @@ test('Grok Build plugin manifests expose valid catalog source and cospan stdio M
   });
   assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'SKILL.md')));
   assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'references', 'live-search.md')));
+});
+
+test('installForAgyHost atomically updates sidecar.json without deleting cospan_board', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-sidecar-atomic-'));
+  try {
+    const discovered = {
+      agy: { id: 'agy', installed: true, binary: FAKE_AGY, version: '1.5.5', phase: 1 },
+    };
+    const first = installForAgyHost({ discovered, pluginsRoot: tmp });
+    const sidecarPath = first.sidecar;
+    const sidecarDir = path.dirname(sidecarPath);
+    const sidecarsRoot = path.dirname(sidecarDir);
+    const initialDirIno = fs.statSync(sidecarDir).ino;
+
+    // Seed a legacy orphan sidecar alongside the live cospan_board directory.
+    const orphanDir = path.join(sidecarsRoot, 'legacy_board');
+    fs.mkdirSync(orphanDir, { recursive: true });
+    fs.writeFileSync(path.join(orphanDir, 'sidecar.json'), '{"legacy":true}\n');
+
+    // Reinstall must keep cospan_board directory intact (no recursive delete) and prune orphans.
+    const second = installForAgyHost({ discovered, pluginsRoot: tmp });
+    assert.equal(second.sidecar, sidecarPath);
+    assert.equal(fs.statSync(sidecarDir).ino, initialDirIno);
+    assert.equal(fs.existsSync(orphanDir), false);
+    assert.deepEqual(fs.readdirSync(sidecarDir), ['sidecar.json']);
+    const manifest = JSON.parse(fs.readFileSync(sidecarPath, 'utf8'));
+    assert.equal(manifest.display_name, 'Cospan');
+
+    // On POSIX (non-root), verify failed overwrite preserves the existing sidecar.json.
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      const priorText = fs.readFileSync(sidecarPath, 'utf8');
+      fs.chmodSync(sidecarDir, 0o555);
+      try {
+        assert.throws(
+          () => installForAgyHost({ discovered, pluginsRoot: tmp }),
+          /failed to atomically write/
+        );
+        assert.equal(fs.readFileSync(sidecarPath, 'utf8'), priorText);
+      } finally {
+        fs.chmodSync(sidecarDir, 0o755);
+      }
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+});
+
+test('writeJsonFileAtomic avoids missing-file window and keeps old file on failure', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-json-atomic-'));
+  try {
+    const filePath = path.join(tmp, 'sidecars', 'cospan_board', 'sidecar.json');
+    const original = { display_name: 'Cospan', version: 1 };
+    writeJsonFileAtomic(filePath, original);
+    const originalText = fs.readFileSync(filePath, 'utf8');
+
+    // Every step of an overwrite must see the existing manifest still present until rename.
+    const seenExists = [];
+    const trackedOps = {
+      mkdirSync: (...a) => fs.mkdirSync(...a),
+      writeFileSync: (...a) => {
+        seenExists.push(['before-write', fs.existsSync(filePath)]);
+        return fs.writeFileSync(...a);
+      },
+      readFileSync: (...a) => {
+        seenExists.push(['before-validate', fs.existsSync(filePath)]);
+        return fs.readFileSync(...a);
+      },
+      renameSync: (...a) => {
+        seenExists.push(['before-rename', fs.existsSync(filePath)]);
+        return fs.renameSync(...a);
+      },
+      rmSync: (...a) => fs.rmSync(...a),
+    };
+    writeJsonFileAtomic(filePath, { display_name: 'Cospan', version: 2 }, trackedOps);
+    assert.deepEqual(seenExists, [
+      ['before-write', true],
+      ['before-validate', true],
+      ['before-rename', true],
+    ]);
+    assert.equal(JSON.parse(fs.readFileSync(filePath, 'utf8')).version, 2);
+
+    // Reset to v1, then verify write, validation, and rename failures all preserve v1 & clean tmp.
+    writeJsonFileAtomic(filePath, original);
+    const failCases = [
+      {
+        label: 'write failure',
+        ops: {
+          ...fs,
+          writeFileSync: () => {
+            throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+          },
+        },
+        pattern: /disk full/,
+      },
+      {
+        label: 'invalid JSON after write',
+        ops: {
+          ...fs,
+          readFileSync: () => '{"truncated":',
+        },
+        pattern: /failed to atomically write/,
+      },
+      {
+        label: 'rename failure',
+        ops: {
+          ...fs,
+          renameSync: () => {
+            throw Object.assign(new Error('file locked'), { code: 'EBUSY' });
+          },
+        },
+        pattern: /file locked/,
+      },
+    ];
+    for (const tc of failCases) {
+      assert.throws(() => writeJsonFileAtomic(filePath, { version: 99 }, tc.ops), tc.pattern);
+      assert.equal(fs.readFileSync(filePath, 'utf8'), originalText, tc.label);
+      assert.deepEqual(fs.readdirSync(path.dirname(filePath)), ['sidecar.json'], tc.label);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
 });
