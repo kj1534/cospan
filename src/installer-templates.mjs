@@ -15,7 +15,7 @@ export function cliCommandPrefix(cospanBin = COSPAN_BIN_PATH) {
   return `node ${shellQuote(cospanBin)}`;
 }
 
-export const MOUNTABLE_TARGET_IDS = ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy'];
+export const MOUNTABLE_TARGET_IDS = ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy', 'pi'];
 
 const TARGET_DOCS = {
   codex: {
@@ -78,6 +78,16 @@ const TARGET_DOCS = {
     strengths:
       'Delegate repository research, fast code review, real-time web/X research and ' +
       'verification, second-opinion debugging, or scoped implementation tasks to Grok Build CLI.',
+  },
+  pi: {
+    title: 'Pi Coding Agent (`pi`)',
+    defaultNote: 'defaults to `inherit` to use Pi model and thinking settings',
+    effortsNote: 'supported `--effort`: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`',
+    strengths: 'Delegate repository research, review, and scoped implementation to Pi.',
+    permissionsNote:
+      'Read-only runs and `ask` use `--tools read,grep,find,ls` and `--no-mcp`. ' +
+      'Pi enforces this allowlist at the CLI tool level, without OS sandboxing. ' +
+      'The read-only setting controls Pi tool selection in both permission modes.',
   },
 };
 
@@ -214,6 +224,15 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
           targetId === 'codex' ? '5h/7d quota & reset countdowns' : 'credit balance'
         }.\n\n`
       : '';
+  const permissionsNote =
+    targetId === 'pi'
+      ? doc.permissionsNote
+      : `Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
+        `and tool caches never stall on ` +
+        `${doc.permissionBoundary ? 'CLI permission' : 'OS sandbox'} prompts. ` +
+        `Pass \`--restricted\` (or set \`"permissions": "restricted"\` in ` +
+        `\`config.json\`) only when ${doc.permissionBoundary || 'OS sandboxing'} is explicitly ` +
+        `desired.${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}`;
   return (
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
@@ -222,11 +241,7 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `    [--account <alias>] [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] ` +
     `--prompt "<task>"\n` +
     `  \`\`\`\n` +
-    `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
-    `and tool caches never stall on ${doc.permissionBoundary ? 'CLI permission' : 'OS sandbox'} ` +
-    `prompts. Pass \`--restricted\` (or set \`"permissions": "restricted"\` in ` +
-    `\`config.json\`) only when ${doc.permissionBoundary || 'OS sandboxing'} is explicitly ` +
-    `desired.${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}\n` +
+    `  - **Permissions**: ${permissionsNote}\n` +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
@@ -239,7 +254,8 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `  - For multi-paragraph prompts, write to a scratch file and pass \`--prompt-file <path>\` ` +
     `(or pipe via \`--stdin\`).\n` +
     `  - ${formatModelsContractNote(targetId, doc)}\n\n` +
-    `- **Fast zero-tool foreground check (\`ask\`, seconds-long factual Q&A only):**\n` +
+    `- **Fast ${targetId === 'pi' ? 'read-only' : 'zero-tool'} foreground check ` +
+    `(\`ask\`, seconds-long factual Q&A only):**\n` +
     `  \`\`\`bash\n` +
     `  ${cmd} ask --to ${targetId} [--account <alias>] --prompt "<short question>"\n` +
     `  \`\`\`\n\n` +
@@ -352,7 +368,7 @@ export function renderAgySidecarManifest({ sidecarServerPath = SIDECAR_SERVER_PA
     display_name: 'Cospan',
     description:
       'Live workspace delegation board for Cospan tasks across Antigravity, Codex, ' +
-      'Claude Code, DeepSeek Harness, Grok Build, and CodeBuddy.',
+      'Claude Code, DeepSeek Harness, Grok Build, CodeBuddy, and Pi.',
     has_web_ui: true,
     agent_permissions: {
       allows_user_interactions: false,
@@ -388,8 +404,10 @@ function renderCodexMcpDetails(targetId, doc) {
     `   - \`prompt\`: your task instructions\n` +
     `   - \`readonly\`: \`true\` for read-only inspection/review, \`false\` (default) when file ` +
     `edits are allowed\n` +
-    `   - \`restricted\` *(optional)*: \`true\` to opt into ` +
-    `${doc.permissionBoundary || 'strict OS sandboxing'} (defaults to \`unrestricted\`)\n` +
+    (targetId === 'pi'
+      ? ''
+      : `   - \`restricted\` *(optional)*: \`true\` to opt into ` +
+        `${doc.permissionBoundary || 'strict OS sandboxing'} (defaults to \`unrestricted\`)\n`) +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
     `   - \`account\` *(optional)*: alias configured under \`accounts.${targetId}\` ` +
@@ -418,7 +436,8 @@ function renderCodexMcpDetails(targetId, doc) {
     `then \`cospan_wait\` on the new job ID.\n` +
     `   - Mid-flight bounded snapshot (<= 8 KiB JSON with \`phase\` and \`touched_files\`): ` +
     `\`cospan_observe\` (\`cwd\`, \`id\`).\n` +
-    `   - Fast zero-tool foreground Q&A: \`cospan_ask\` (\`cwd\`, \`to: "${targetId}"\`, ` +
+    `   - Fast ${targetId === 'pi' ? 'read-only' : 'zero-tool'} foreground Q&A: \`cospan_ask\` ` +
+    `(\`cwd\`, \`to: "${targetId}"\`, ` +
     `\`prompt\`).\n` +
     `   - Cancel: \`cospan_cancel\` (\`cwd\`, \`id\`).\n\n`
   );
@@ -444,9 +463,12 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `\`$cospan:${targetId}\` is a **persona-free** point-to-point delegation primitive. State ` +
     `the concrete task directly in \`prompt\`, and select \`readonly: true\` ` +
     `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
-    `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts into ` +
-    `${doc.permissionBoundary || 'OS sandboxing'}.` +
-    `${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}\n\n` +
+    (targetId === 'pi'
+      ? doc.permissionsNote
+      : `Runs \`unrestricted\` by default unless \`restricted: true\` ` +
+        `or \`config.json\` opts into ${doc.permissionBoundary || 'OS sandboxing'}.` +
+        `${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}`) +
+    '\n\n' +
     renderCodexMcpDetails(targetId, doc) +
     `4. **Result Handling & Evidence Boundaries:**\n` +
     `   - Preserve ${targetId}'s \`file:line\` citations, observed facts vs inferences, ` +

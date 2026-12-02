@@ -200,7 +200,7 @@ export function installForAgyHost({
     description:
       'Persona-free point-to-point headless delegation primitive across ' +
       'Antigravity (agy), OpenAI Codex, Claude Code, DeepSeek Harness (dsh), ' +
-      'Grok Build, and CodeBuddy.',
+      'Grok Build, CodeBuddy, and Pi.',
     ...(hasIconSvg ? { logo: 'assets/icon.svg' } : {}),
     author: 'Keli Wen',
     repository: 'https://github.com/keli-wen/cospan',
@@ -278,7 +278,7 @@ function writeCodexBundleAtRoot({
     description:
       'Persona-free point-to-point headless delegation primitive for Codex ' +
       '($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, ' +
-      '$cospan:codebuddy + cospan MCP).',
+      '$cospan:codebuddy, $cospan:pi + cospan MCP).',
     keywords: (
       'cospan orchestration multi-agent coding-agent subagents code-review mcp ' +
       'agent-skills agy antigravity codex claude-code deepseek-harness dsh grok ' +
@@ -290,7 +290,7 @@ function writeCodexBundleAtRoot({
       displayName: 'Cospan',
       shortDescription:
         'Delegate tasks point-to-point to headless harnesses across ' +
-        'Antigravity, Codex, Claude Code, DeepSeek Harness, Grok Build, and CodeBuddy.',
+        'Antigravity, Codex, Claude Code, DeepSeek Harness, Grok Build, CodeBuddy, and Pi.',
       developerName: 'Keli Wen',
       category: 'Developer Tools',
       capabilities: ['Skills', 'MCP'],

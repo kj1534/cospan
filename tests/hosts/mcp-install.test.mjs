@@ -53,10 +53,15 @@ function assertVerbatimSkillContract(skillText, targetId) {
     assert.match(skillText, /does not create an OS sandbox/);
     assert.doesNotMatch(skillText, /opt into strict OS sandboxing|opts into OS sandboxing/);
   }
+  if (targetId === 'pi') {
+    assert.match(skillText, /--tools read,grep,find,ls/);
+    assert.match(skillText, /--no-mcp/);
+    assert.match(skillText, /without OS sandboxing/);
+  }
 }
 
 function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns, rejectRe) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy', 'pi']) {
     const refPath = path.join(skillsRoot, `${prefix}${id}`, 'references', relPath);
     assert.equal(fs.existsSync(refPath), id === ownerId);
   }
@@ -70,7 +75,7 @@ function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns
 
 function assertRenderedCodexSkills(codexPkgRoot) {
   const skillsRoot = path.join(codexPkgRoot, 'skills');
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy', 'pi']) {
     assertVerbatimSkillContract(fs.readFileSync(path.join(skillsRoot, id, 'SKILL.md'), 'utf8'), id);
   }
   const agySkill = fs.readFileSync(path.join(skillsRoot, 'agy', 'SKILL.md'), 'utf8');
@@ -215,6 +220,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
         ['dsh', FAKE_FILES.dsh, '0.2.2-rc.1-fake'],
         ['grok', FAKE_FILES.grok, '1.0.93-fake'],
         ['codebuddy', FAKE_FILES.codebuddy, '2.185.0-fake'],
+        ['pi', FAKE_FILES.pi, '1.7.0-fake'],
       ].map(([id, binary, version]) => [
         id,
         { id, installed: true, binary, version, phase: 1, driverReady: true },
@@ -223,7 +229,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
-    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy'];
+    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy', 'pi'];
     assert.deepEqual(agyRes.skills, [...targets.map((t) => `cospan-${t}`), 'cospan-jobs']);
     for (const id of targets) {
       const p = path.join(agyRes.pluginDir, 'skills', `cospan-${id}`, 'SKILL.md');
