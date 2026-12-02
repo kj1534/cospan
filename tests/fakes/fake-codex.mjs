@@ -11,10 +11,18 @@ if (argv.includes('--version') || argv.includes('-V')) {
   process.exit(0);
 }
 
-function isAppServerInvocation(args) {
+function commandStart(args) {
   let i = 0;
   while (args[i] === '-c' && i + 1 < args.length) i += 2;
-  return args[i] === 'app-server' && args[i + 1] === '--listen' && args[i + 2] === 'stdio://';
+  return i;
+}
+
+function logModelsProbe(method, args) {
+  if (!process.env.FAKE_CODEX_MODELS_LOG) return;
+  fs.appendFileSync(
+    process.env.FAKE_CODEX_MODELS_LOG,
+    JSON.stringify({ method, argv: args, codex_home: process.env.CODEX_HOME ?? null }) + '\n'
+  );
 }
 
 function appServerQuotaResult() {
@@ -55,6 +63,7 @@ async function runAppServer(args) {
   }
   const write = (message) => process.stdout.write(JSON.stringify(message) + '\n');
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  let initialized = false;
   for await (const line of lines) {
     let message;
     try {
@@ -68,6 +77,30 @@ async function runAppServer(args) {
       } else {
         write({ id: 1, result: { userAgent: 'fake-codex' } });
       }
+    } else if (message.method === 'initialized') {
+      initialized = true;
+    } else if (message.id === 2 && message.method === 'model/list' && initialized) {
+      logModelsProbe('model/list', args);
+      write({
+        id: 2,
+        result: {
+          data: [
+            {
+              id: 'fallback-option-id',
+              model: 'fallback-model',
+              displayName: 'Fallback Model',
+              hidden: true,
+              defaultReasoningEffort: 'low',
+              supportedReasoningEfforts: [
+                { effort: 'low', description: 'Not output' },
+                { reasoningEffort: 'high', description: 'Also omitted' },
+              ],
+              description: 'secret fallback metadata',
+            },
+          ],
+          nextCursor: null,
+        },
+      });
     } else if (message.id === 2 && message.method === 'account/rateLimits/read') {
       if (mode === 'error_quota') {
         write({ id: 2, error: { code: -32000, message: 'secret quota error' } });
@@ -81,8 +114,34 @@ async function runAppServer(args) {
   process.exit(0);
 }
 
-if (isAppServerInvocation(argv)) {
+const command = commandStart(argv);
+if (argv.slice(command).join(' ') === 'app-server --listen stdio://') {
   await runAppServer(argv);
+}
+if (argv[command] === 'debug' && argv[command + 1] === 'models') {
+  logModelsProbe('debug models', argv);
+  const mode = process.env.FAKE_CODEX_MODELS_MODE;
+  if (mode === 'fail') {
+    process.stderr.write('secret debug error\n');
+    process.exit(2);
+  }
+  const model = {
+    slug: 'gpt-6.2-sol',
+    display_name: 'GPT-6.2-Sol',
+    visibility: 'list',
+    default_reasoning_level: 'medium',
+    supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }],
+    model_messages: ['secret model prompt'],
+    instructions_template: 'private template '.repeat(mode === 'large' ? 100_000 : 1),
+  };
+  const output =
+    mode === 'invalid-json'
+      ? '{secret malformed payload'
+      : JSON.stringify({
+          models: [model],
+        });
+  await new Promise((resolve) => process.stdout.write(output, resolve));
+  process.exit(0);
 }
 
 if (argv[0] !== 'exec') {

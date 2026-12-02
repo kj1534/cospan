@@ -237,6 +237,8 @@ export function printHelp() {
     '  cospan status [<job-id>]',
     '  cospan quota [--to codex|codebuddy] [--account <alias>] [--offline] [--timeout <ms>]',
     '    [--config <path>] [--json]',
+    '  cospan models [--to <target>] [--account <alias>] [--timeout <dur>]',
+    '    [--config <path>] [--json]',
     '  cospan config [--init [--global | --workspace | --trajectory] [--force]]',
     '    [--config <path>] [--json]',
     '  cospan doctor [--check] [--ping] [--offline] [--json]',

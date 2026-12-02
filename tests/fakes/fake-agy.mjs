@@ -3,6 +3,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const argv = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (argv[0] === 'models') {
+  const waitFor = process.env.FAKE_AGY_MODELS_WAIT_FOR_FILE;
+  while (waitFor && !fs.existsSync(waitFor)) await sleep(10);
+  if (process.env.FAKE_AGY_MODELS_FAIL === '1') {
+    process.stderr.write(`fake agy error: ${process.env.FAKE_MODELS_SECRET}\n`);
+    process.exit(4);
+  }
+  process.stdout.write('Fetching available models...\r\n\r\n');
+  if (process.env.FAKE_AGY_MODELS_INVALID !== '1') {
+    process.stdout.write(
+      'gemini-4-neon-high\tGemini 4 Neon (High)\r\n' +
+        'claude-opus-5-5-medium\tClaude Opus 5.5 (Medium)\r\n'
+    );
+  }
+  process.exit(0);
+}
 if (argv.includes('--version')) {
   process.stdout.write('agy version 1.5.5-fake\n');
   process.exit(0);
@@ -40,8 +57,6 @@ if (prompt === null) prompt = fs.readFileSync(0, 'utf8');
 
 const convId = conversation || 'agy-conv-12345';
 const delayMs = Number(process.env.FAKE_AGY_DELAY_MS || 0);
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (process.env.FAKE_AGY_TOUCH_FILE) {
   fs.writeFileSync(path.join(workspace, process.env.FAKE_AGY_TOUCH_FILE), 'touched by fake-agy\n');
