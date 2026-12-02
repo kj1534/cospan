@@ -22,17 +22,49 @@ import {
   renderCodexHostTargetSkill,
   renderGrokSearchReference,
 } from './installer-templates.mjs';
-import { replaceFile } from './state-lock.mjs';
+import { readTextRetry, replaceFile } from './state-lock.mjs';
 import { syncDshClient } from './ui/sync-dsh-client.mjs';
 import { PACKAGE_VERSION } from './update-check.mjs';
 
 export { COSPAN_BIN_PATH, PACKAGE_ROOT } from './installer-templates.mjs';
 
-const ACTIVE_AGY_SIDECARS = new Set(['cospan_board']);
+export const LEGACY_AGY_SIDECARS = [];
+
+const TRANSIENT_FS_ERRORS = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const pauseBriefly = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
 
 function writeCleanDirFile(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content);
+}
+
+function rmFileRetry(filePath, io = fs) {
+  const rm = io.rmSync || fs.rmSync;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      rm(filePath, { force: true });
+      return;
+    } catch (err) {
+      if (!TRANSIENT_FS_ERRORS.has(err?.code) || attempt === 4) return;
+      pauseBriefly();
+    }
+  }
+}
+
+function assertSafeRealDirectory(dirPath) {
+  let stat;
+  try {
+    stat = fs.lstatSync(dirPath);
+  } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  if (stat.isSymbolicLink()) {
+    throw new Error(`refusing to write sidecar through symlink: ${dirPath}`);
+  }
+  if (!stat.isDirectory()) {
+    throw new Error(`refusing to write sidecar into non-directory: ${dirPath}`);
+  }
 }
 
 /**
@@ -43,15 +75,16 @@ function writeCleanDirFile(filePath, content) {
 export function writeJsonFileAtomic(filePath, payload, ops = null) {
   const io = ops || fs;
   const dir = path.dirname(filePath);
-  io.mkdirSync(dir, { recursive: true });
+  (io.mkdirSync || fs.mkdirSync)(dir, { recursive: true });
   const content = JSON.stringify(payload, null, 2);
   if (typeof content !== 'string') {
     throw new Error(`cannot serialize JSON manifest for ${filePath}`);
   }
   const tmpPath = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`);
   try {
-    io.writeFileSync(tmpPath, `${content}\n`, 'utf8');
-    const parsed = JSON.parse(io.readFileSync(tmpPath, 'utf8'));
+    (io.writeFileSync || fs.writeFileSync)(tmpPath, `${content}\n`, 'utf8');
+    const raw = ops?.readFileSync ? ops.readFileSync(tmpPath, 'utf8') : readTextRetry(tmpPath);
+    const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error(`validated manifest for ${filePath} is not a JSON object`);
     }
@@ -61,21 +94,40 @@ export function writeJsonFileAtomic(filePath, payload, ops = null) {
       replaceFile(tmpPath, filePath);
     }
   } catch (err) {
-    try {
-      io.rmSync(tmpPath, { force: true });
-    } catch {}
+    rmFileRetry(tmpPath, io);
     throw new Error(`failed to atomically write ${filePath}: ${err.message}`, { cause: err });
   }
 }
 
-function pruneOrphanAgySidecars(sidecarsRoot) {
-  if (!fs.existsSync(sidecarsRoot)) return;
-  for (const entry of fs.readdirSync(sidecarsRoot, { withFileTypes: true })) {
-    if (ACTIVE_AGY_SIDECARS.has(entry.name)) continue;
-    try {
-      fs.rmSync(path.join(sidecarsRoot, entry.name), { recursive: true, force: true });
-    } catch {}
-  }
+function isSafeLegacySidecarId(id) {
+  return (
+    typeof id === 'string' &&
+    id.length > 0 &&
+    id === path.basename(id) &&
+    id !== '.' &&
+    id !== '..' &&
+    id.toLowerCase() !== 'cospan_board'
+  );
+}
+
+/**
+ * Best-effort cleanup of explicitly retired Antigravity sidecar directories.
+ * Never enumerates or deletes unknown sibling directories and never follows symlinks.
+ */
+export function pruneLegacyAgySidecars(sidecarsRoot, legacyIds = LEGACY_AGY_SIDECARS) {
+  try {
+    const rootStat = fs.lstatSync(sidecarsRoot);
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return;
+    for (const legacyId of legacyIds || []) {
+      if (!isSafeLegacySidecarId(legacyId)) continue;
+      const target = path.join(sidecarsRoot, legacyId);
+      try {
+        const entryStat = fs.lstatSync(target);
+        if (entryStat.isSymbolicLink()) continue;
+        fs.rmSync(target, { recursive: entryStat.isDirectory(), force: true });
+      } catch {}
+    }
+  } catch {}
 }
 
 function writeTargetReferences(skillDir, targetId, hostMode, cospanBin, platform) {
@@ -127,9 +179,12 @@ export function installForAgyHost({
   );
 
   const sidecarsRoot = path.join(pluginDir, 'sidecars');
-  const sidecarPath = path.join(sidecarsRoot, 'cospan_board', 'sidecar.json');
+  const sidecarDir = path.join(sidecarsRoot, 'cospan_board');
+  assertSafeRealDirectory(sidecarsRoot);
+  assertSafeRealDirectory(sidecarDir);
+  const sidecarPath = path.join(sidecarDir, 'sidecar.json');
   writeJsonFileAtomic(sidecarPath, renderAgySidecarManifest());
-  pruneOrphanAgySidecars(sidecarsRoot);
+  pruneLegacyAgySidecars(sidecarsRoot);
 
   const srcIconSvg = path.join(PACKAGE_ROOT, 'assets', 'icon.svg');
   const hasIconSvg = fs.existsSync(srcIconSvg);
