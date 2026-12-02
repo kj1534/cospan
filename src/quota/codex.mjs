@@ -5,9 +5,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import { quotaResetFields } from './quota-format.mjs';
-import { buildSpawnCommand, resolveTargetBinary } from './targets.mjs';
-import { PACKAGE_VERSION } from './update-check.mjs';
+import { quotaResetFields } from './format.mjs';
+import { buildSpawnCommand, resolveTargetBinary } from '../targets.mjs';
+import { PACKAGE_VERSION } from '../update-check.mjs';
 
 const PLAN_TYPES = new Set([
   'free',

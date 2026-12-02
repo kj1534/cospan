@@ -235,7 +235,7 @@ export function printHelp() {
     '  cospan cancel <job-id>',
     '  cospan restart <job-id> [--wait] [--timeout <dur>] [--account <alias>]',
     '  cospan status [<job-id>]',
-    '  cospan quota [--to codex|codebuddy] [--account <alias>] [--offline] [--timeout <ms>]',
+    '  cospan quota [--to codex|codebuddy|pi] [--account <alias>] [--offline] [--timeout <dur>]',
     '    [--config <path>] [--json]',
     '  cospan config [--init [--global | --workspace | --trajectory] [--force]]',
     '    [--config <path>] [--json]',

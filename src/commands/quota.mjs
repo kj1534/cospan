@@ -1,27 +1,32 @@
-import { existsSync } from 'node:fs';
 import { die, durationToMs } from '../cli-args.mjs';
 import { loadEffectiveConfig, resolveTargetAccount } from '../config.mjs';
 import { repoRoot } from '../job-store.mjs';
-import { defaultCodebuddyAuthPath, queryCodebuddyQuota } from '../quota-codebuddy.mjs';
-import { queryCodexQuota } from '../quota-codex.mjs';
-import { formatQuotaLines } from '../quota-format.mjs';
+import { QUOTA_PROVIDERS, QUOTA_TARGETS } from '../quota/index.mjs';
+import { formatQuotaLines } from '../quota/format.mjs';
 
-const QUERIES = { codex: queryCodexQuota, codebuddy: queryCodebuddyQuota };
+const DEFAULT_TIMEOUT = '8s';
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function supportedTargetsList() {
+  const items = QUOTA_TARGETS.map((target) => `\`--to ${target}\``);
+  const last = items.pop();
+  return items.length > 0 ? `${items.join(', ')} or ${last}` : last;
+}
 
 function resolveTargets(to) {
-  if (to === undefined) return Object.keys(QUERIES);
+  if (to === undefined) return [...QUOTA_TARGETS];
   const target = String(to).toLowerCase();
-  if (!Object.hasOwn(QUERIES, target)) {
-    die('`quota` only supports `--to codex` or `--to codebuddy`');
+  if (!Object.hasOwn(QUOTA_PROVIDERS, target)) {
+    die(`\`quota\` only supports ${supportedTargetsList()}`);
   }
   return [target];
 }
 
 function resolveTimeout(raw) {
-  if (raw === undefined) return 8000;
-  const value = String(raw).trim();
-  const millis = /^\d+$/.test(value) ? Number(value) : durationToMs(raw);
-  if (!Number.isFinite(millis) || millis <= 0 || millis > 2_147_483_647) {
+  if (raw === undefined) return durationToMs(DEFAULT_TIMEOUT);
+  // Same contract as every other `--timeout` flag: bare numbers mean seconds.
+  const millis = durationToMs(String(raw).trim());
+  if (!Number.isFinite(millis) || millis <= 0 || millis > MAX_TIMEOUT_MS) {
     die('`quota --timeout` must be a positive duration of at most 2147483647 ms');
   }
   return millis;
@@ -54,25 +59,40 @@ function configuredEntry(target, alias, config, failFast) {
   }
 }
 
-function enumerateAccounts(target, config) {
+function includeDefaultAccount(target, config, aliases, context) {
+  return QUOTA_PROVIDERS[target].shouldIncludeDefaultAccount(config, aliases, context);
+}
+
+function enumerateAccounts(target, config, context) {
   const aliases = Object.keys(config.accounts?.[target] || {});
   const entries = aliases.map((alias) => configuredEntry(target, alias, config, false));
-  if (aliases.length === 0 || (target === 'codebuddy' && existsSync(defaultCodebuddyAuthPath()))) {
+  if (includeDefaultAccount(target, config, aliases, context))
     entries.unshift(defaultEntry(target));
-  }
   return entries;
 }
 
-function resolveEntries(config, targets, to, rawAccount) {
+function resolveEntries(config, targets, to, rawAccount, offline) {
   const account = rawAccount === undefined ? undefined : String(rawAccount).trim();
-  if (account === 'default' || account === 'inherit') return targets.map(defaultEntry);
-  if (!account) return targets.flatMap((target) => enumerateAccounts(target, config));
+  const context = { explicit: to !== undefined, offline };
+  if (account === 'default' || account === 'inherit') {
+    // An unfiltered `--account default` keeps the optional-provider policy of a default run.
+    const selected =
+      to === undefined
+        ? targets.filter((target) => includeDefaultAccount(target, config, [], context))
+        : targets;
+    return selected.map(defaultEntry);
+  }
+  if (!account) {
+    return targets.flatMap((target) => enumerateAccounts(target, config, context));
+  }
 
   const selected =
     to === undefined
       ? targets.filter((target) => Object.hasOwn(config.accounts?.[target] || {}, account))
       : targets;
-  if (selected.length === 0) die(`unknown cospan account "${account}" for codex or codebuddy`);
+  if (selected.length === 0) {
+    die(`unknown cospan account "${account}" for ${QUOTA_TARGETS.join(' or ')}`);
+  }
   return selected.map((target) => configuredEntry(target, account, config, true));
 }
 
@@ -80,12 +100,14 @@ export async function cmdQuota(opts) {
   const targets = resolveTargets(opts.to);
   const timeoutMs = resolveTimeout(opts.timeout);
   const config = loadQuotaConfig(opts.config);
-  const entries = resolveEntries(config, targets, opts.to, opts.account);
   const offline = Boolean(opts.offline);
+  const entries = resolveEntries(config, targets, opts.to, opts.account, offline);
   const nowMs = Date.now();
   const results = await Promise.all(
     entries.map((entry) =>
-      entry.ok === false ? entry : QUERIES[entry.target]({ ...entry, offline, timeoutMs, nowMs })
+      entry.ok === false
+        ? entry
+        : QUOTA_PROVIDERS[entry.target].query({ ...entry, offline, timeoutMs, nowMs })
     )
   );
   const queriedAt = new Date().toISOString();

@@ -2,13 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
-import { formatCountdown, formatLocalDateTime } from '../../src/quota-format.mjs';
+import { formatCountdown, formatLocalDateTime } from '../../src/quota/format.mjs';
 import { TOOLS } from '../../src/mcp/tools.mjs';
-import { COSPAN_BIN, FAKE_FILES } from '../helpers/paths.mjs';
-import { buildChildEnv, rmTree } from '../helpers/windows.mjs';
+import { closeServer, runQuota, runQuotaAsync, tempRoot, writeConfig } from '../helpers/quota.mjs';
+import { rmTree } from '../helpers/windows.mjs';
 
 const RESET_5H = 1893456000;
 const RESET_7D = 1893888000;
@@ -20,57 +18,6 @@ const FILE_AUTH_ARGV = [
   'stdio://',
 ];
 
-function tempRoot() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-quota-'));
-}
-
-function quotaEnv(home, extra = {}) {
-  return buildChildEnv(
-    {
-      COSPAN_HOME: home,
-      COSPAN_CONFIG_DIR: home,
-      COSPAN_CONFIG: '',
-      COSPAN_NO_UPDATE_CHECK: '1',
-      CODEX_BIN: FAKE_FILES.codex,
-      ...extra,
-    },
-    ['CODEX_HOME', 'CODEBUDDY_AUTH_FILE_PATH']
-  );
-}
-
-function runQuota(home, args, extra = {}) {
-  const result = spawnSync(process.execPath, [COSPAN_BIN, 'quota', ...args], {
-    cwd: home,
-    env: quotaEnv(home, extra),
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 30000,
-  });
-  return { code: result.status ?? -1, stdout: result.stdout || '', stderr: result.stderr || '' };
-}
-
-// Billing tests serve HTTP from this process, so the CLI must run async to keep the loop free.
-function runQuotaAsync(home, args, extra = {}) {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [COSPAN_BIN, 'quota', ...args], {
-      cwd: home,
-      env: quotaEnv(home, extra),
-      windowsHide: true,
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (chunk) => (stdout += chunk));
-    child.stderr.on('data', (chunk) => (stderr += chunk));
-    const timer = setTimeout(() => child.kill('SIGKILL'), 30000);
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code: code ?? -1, stdout, stderr });
-    });
-  });
-}
-function writeConfig(home, config) {
-  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config));
-}
 function readLog(file) {
   if (!fs.existsSync(file)) return null;
   const text = fs.readFileSync(file, 'utf8');
@@ -158,9 +105,7 @@ async function startBillingServer() {
   const { port } = server.address();
   return { server, requests, origin: `http://127.0.0.1:${port}` };
 }
-function closeServer(server) {
-  return new Promise((resolve) => server.close(resolve));
-}
+
 test('quota formatting helpers produce exact countdowns and local timestamps', () => {
   assert.equal(formatCountdown(6120, 0), 'in 1h 42m');
   assert.equal(formatCountdown(3 * 86400 + 5 * 3600, 0), 'in 3d 5h');
@@ -307,7 +252,7 @@ test('codex live failures fall back to rollout cache and sanitize otherwise', ()
       tokenEvent('2026-10-10T00:00:00.000Z', { used5h: 30 }),
     ]);
     const cases = [
-      ['hang', ['--timeout', '400']],
+      ['hang', ['--timeout', '400ms']],
       ['error_quota', []],
       ['exit_early', []],
     ];
@@ -500,11 +445,11 @@ test('quota CLI rejects invalid targets, accounts and timeouts', () => {
     writeConfig(home, { accounts: { codex: { a1: { codex_home: path.join(root, 'a1') } } } });
     const badTarget = runQuota(home, ['--to', 'agy']);
     assert.notEqual(badTarget.code, 0);
-    assert.match(badTarget.stderr, /only supports/);
+    assert.match(badTarget.stderr, /only supports `--to codex`, `--to codebuddy` or `--to pi`/);
     const badAccount = runQuota(home, ['--account', 'missing']);
     assert.notEqual(badAccount.code, 0);
     assert.match(badAccount.stderr, /unknown cospan account/);
-    for (const timeout of ['0', '-5', 'bad']) {
+    for (const timeout of ['0', '-5', 'bad', '2147483648ms', '1h 30m']) {
       const run = runQuota(home, ['--to', 'codex', '--timeout', timeout]);
       assert.notEqual(run.code, 0, timeout);
       assert.match(run.stderr, /--timeout/, timeout);
