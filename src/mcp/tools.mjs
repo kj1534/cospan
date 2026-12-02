@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 
-const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy'];
-const EFFORT_ENUM = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy', 'pi'];
+const EFFORT_ENUM = ['inherit', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
@@ -22,15 +22,16 @@ const EFFORT_PARAM_DESC =
   'Optional reasoning effort override. Pass separately instead of appending ' +
   'effort suffixes (such as -medium) to model. Supported levels vary by target `to`: ' +
   '`low`, `medium`, `high` are common; `xhigh` depends on the target; `minimal` is ' +
-  '`codex`/`codebuddy` only; `max` is `claude`/`dsh`/`grok`/`codebuddy` only. Unsupported ' +
-  'levels are rejected or mapped by the target driver.';
+  'supported by `codex`/`codebuddy`/`pi`; `off` by `dsh`/`pi`; and `max` by ' +
+  '`claude`/`dsh`/`grok`/`codebuddy`/`pi`. For Pi, `inherit` uses its own thinking setting. ' +
+  'Unsupported levels are rejected or mapped by the target driver.';
 
 export const TOOLS = [
   {
     name: 'cospan_send',
     description:
       'Launch an asynchronous background delegation job to an external headless harness ' +
-      '(`agy`, `codex`, `claude`, `dsh`, `grok`, or `codebuddy`). Returns immediately with ' +
+      '(`agy`, `codex`, `claude`, `dsh`, `grok`, `codebuddy`, or `pi`). Returns immediately with ' +
       '`job_id`; call `cospan_wait` next to collect its output.',
     inputSchema: {
       type: 'object',
@@ -115,7 +116,8 @@ export const TOOLS = [
     name: 'cospan_continue',
     description:
       'Continue a previous job in its native target conversation/thread (`--conversation` in ' +
-      'agy, `exec resume` in codex, `--resume` in claude/grok/codebuddy, `--session-id` in dsh). ' +
+      'agy, `exec resume` in codex, `--resume` in claude/grok/codebuddy, `--session-id` in dsh, ' +
+      '`--session` in pi). ' +
       'Pass either `id` or `last: true`. Returns a new linked `job_id`; ' +
       'collect it with `cospan_wait`.',
     inputSchema: {
@@ -186,7 +188,7 @@ export const TOOLS = [
     name: 'cospan_ask',
     description:
       'Run a fast, synchronous, read-only foreground Q&A check against ' +
-      '`agy`, `codex`, `claude`, `dsh`, `grok`, or `codebuddy`.',
+      '`agy`, `codex`, `claude`, `dsh`, `grok`, `codebuddy`, or `pi`.',
     inputSchema: {
       type: 'object',
       properties: {

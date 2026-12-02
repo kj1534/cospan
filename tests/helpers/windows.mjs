@@ -13,6 +13,7 @@ export const TARGET_BIN_ENV_VARS = [
   'DSH_BIN',
   'GROK_BIN',
   'CODEBUDDY_BIN',
+  'PI_BIN',
 ];
 export const WIN_ONLY = { skip: process.platform !== 'win32', timeout: 60000 };
 

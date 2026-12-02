@@ -10,6 +10,7 @@ export const TARGET_MODEL_SHORTCUTS = {
   codebuddy: [],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
   grok: ['build', 'fast'],
+  pi: [],
 };
 
 export const BUILTIN_CONFIG = {
@@ -52,6 +53,12 @@ export const BUILTIN_CONFIG = {
       effort: 'high',
       askModel: 'inherit',
       askEffort: 'low',
+    },
+    pi: {
+      model: 'inherit',
+      effort: 'inherit',
+      askModel: 'inherit',
+      askEffort: 'inherit',
     },
   },
   mappings: {
@@ -96,6 +103,7 @@ export const BUILTIN_CONFIG = {
       build: 'grok-4.7',
       fast: 'grok-4.7-build-fast',
     },
+    pi: {},
   },
 };
 
