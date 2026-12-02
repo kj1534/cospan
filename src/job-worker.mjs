@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { computePorcelainDelta, gitBranch, gitPorcelain, wrapPrompt } from './envelope.mjs';
-import { getDriver } from './drivers/index.mjs';
+import { assertNoToolsSupported, getDriver } from './drivers/index.mjs';
 import { COSPAN_BIN_PATH } from './installer-templates.mjs';
 import { processIdentity, runStreaming } from './stream-worker.mjs';
 import {
@@ -83,6 +83,7 @@ export function launchDetachedJob({
   target,
   prompt,
   readonly,
+  noTools,
   permissions = null,
   explicitConfigPath = null,
   raw,
@@ -99,6 +100,7 @@ export function launchDetachedJob({
   cwd = process.cwd(),
 }) {
   const driver = getDriver(target);
+  assertNoToolsSupported(driver, Boolean(noTools));
   const binary = resolveTargetBinary(driver.id);
   if (!binary) {
     const hint = driver.installHint || '';
@@ -120,6 +122,7 @@ export function launchDetachedJob({
   const hasExplicitAccount = account !== undefined || prior?.account === null;
   const baseMeta = {
     readonly: Boolean(readonly),
+    no_tools: Boolean(noTools),
     permissions: effectivePermissions,
     raw: Boolean(raw),
     model: resolvedCfg.model,
@@ -172,13 +175,14 @@ export function launchDetachedJob({
 function appendWorkspaceDeltaReport(baseDeliverable, spec, delta, initialWarnings) {
   let deliverable = baseDeliverable;
   let hasWarnings = initialWarnings;
-  if (spec.readonly && delta.length > 0) {
+  if ((spec.readonly || spec.no_tools) && delta.length > 0) {
     hasWarnings = true;
+    const flag = spec.no_tools ? '--no-tools' : '--readonly';
     deliverable +=
-      '\n\n---\n[cospan warning] Job ran with --readonly, ' +
+      `\n\n---\n[cospan warning] Job ran with ${flag}, ` +
       'but working-tree changes were detected during execution:\n' +
       delta.map((d) => `- ${d}`).join('\n');
-  } else if (!spec.readonly && !spec.raw && delta.length > 0) {
+  } else if (!spec.raw && delta.length > 0) {
     deliverable +=
       `\n\n---\n[cospan workspace delta]\n` +
       delta
@@ -341,7 +345,7 @@ export async function cmdWorker(jobId) {
       prompt: spec.prompt,
       cwd: spec.cwd,
       branch: gitBranch(spec.cwd),
-      readonly: spec.readonly,
+      readonly: spec.readonly || spec.no_tools,
       preExistingPorcelain: beforePorcelain,
       isContinuation: Boolean(spec.conversation_id),
       raw: spec.raw,
@@ -354,6 +358,7 @@ export async function cmdWorker(jobId) {
       timeout: spec.timeout,
       workspace: spec.root,
       readonly: spec.readonly,
+      noTools: Boolean(spec.no_tools),
       permissions: spec.permissions || 'unrestricted',
       conversationId: spec.conversation_id,
       fileAuth: accountInfo.fileAuth,

@@ -18,6 +18,15 @@ export const DRIVERS = {
 
 export const PHASE2_TARGETS = new Set();
 
+export function assertNoToolsSupported(driver, requested = true) {
+  if (!requested || driver.supportsNoTools) return;
+  const supported = Object.values(DRIVERS).filter((d) => d.supportsNoTools);
+  throw new Error(
+    `\`--no-tools\` is not supported for target "${driver.id}" ` +
+      `(supported: ${supported.map((d) => d.id).join(', ')})`
+  );
+}
+
 export function getDriver(targetId) {
   if (!targetId) {
     throw new Error('missing target harness: pass `--to <agy|codex|claude|dsh|grok|codebuddy|pi>`');

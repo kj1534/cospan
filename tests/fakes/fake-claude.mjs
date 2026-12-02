@@ -5,7 +5,7 @@ import path from 'node:path';
 const HELP_TEXT = [
   '--print --output-format --verbose --add-dir --resume --model --effort',
   '--permission-mode --permission-prompts --dangerously-skip-permissions',
-  '--restricted --disallowed-tools --no-session-persistence',
+  '--restricted --disallowed-tools --no-session-persistence --tools',
 ].join(' ');
 
 function parseFakeClaudeArgs(argv) {
@@ -22,6 +22,7 @@ function parseFakeClaudeArgs(argv) {
     skipPerms: false,
     restricted: false,
     disallowedTools: '',
+    tools: 'default',
     noPersist: false,
     promptArg: null,
   };
@@ -37,6 +38,7 @@ function parseFakeClaudeArgs(argv) {
     '--permission-prompts': (v) => (state.permPrompts = v),
     '--disallowed-tools': (v) => (state.disallowedTools = v),
     '--disallowedTools': (v) => (state.disallowedTools = v),
+    '--tools': (v) => (state.tools = v),
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -105,6 +107,7 @@ const summary =
   `Status: DONE\nclaude_model=${st.model} effort=${st.effort} perm_mode=${st.permMode} ` +
   `skip_perms=${st.skipPerms} restricted=${st.restricted} ` +
   `disallowed=${st.disallowedTools || 'none'} ` +
+  (st.tools === '' ? 'tools=none ' : '') +
   `resumed=${Boolean(st.resumeId)} session=${sessionId}\nprompt_echo=${prompt}`;
 
 if (st.format === 'json') {
@@ -138,28 +141,30 @@ if (st.format === 'json') {
 process.stdout.write(
   JSON.stringify({ type: 'system', subtype: 'init', session_id: sessionId, model: st.model }) + '\n'
 );
-process.stdout.write(
-  JSON.stringify({
-    type: 'assistant',
-    session_id: sessionId,
-    message: {
-      content: [
-        { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'README.md' } },
-      ],
-    },
-  }) + '\n'
-);
-process.stdout.write(
-  JSON.stringify({
-    type: 'user',
-    session_id: sessionId,
-    message: {
-      content: [
-        { type: 'tool_result', tool_use_id: 'toolu_1', content: '# temp repo', is_error: false },
-      ],
-    },
-  }) + '\n'
-);
+if (st.tools !== '') {
+  process.stdout.write(
+    JSON.stringify({
+      type: 'assistant',
+      session_id: sessionId,
+      message: {
+        content: [
+          { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'README.md' } },
+        ],
+      },
+    }) + '\n'
+  );
+  process.stdout.write(
+    JSON.stringify({
+      type: 'user',
+      session_id: sessionId,
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 'toolu_1', content: '# temp repo', is_error: false },
+        ],
+      },
+    }) + '\n'
+  );
+}
 
 if (delayMs > 0) await sleep(delayMs);
 

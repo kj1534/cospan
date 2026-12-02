@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requestSafeJobCancellation, terminateVerifiedWorker } from './commands/lifecycle.mjs';
 import { diagnosticPacket, readTail } from './job-diagnostics.mjs';
-import { liveJobStatus, loadState, pidAlive, repoRoot } from './job-store.mjs';
+import { jobAccessFields, liveJobStatus, loadState, pidAlive, repoRoot } from './job-store.mjs';
 import { excerpt } from './observation.mjs';
 import { resolveFamilyTrajectories } from './repo-family.mjs';
 import { fileExistsRetry, readTextRetry } from './state-lock.mjs';
@@ -193,7 +193,7 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
     status,
     model: job.model || null,
     effort: job.effort || null,
-    readonly: Boolean(job.readonly),
+    ...jobAccessFields(job),
     permissions: job.permissions || 'unrestricted',
     started_at: job.started_at || null,
     finished_at: finishedAt,

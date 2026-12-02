@@ -474,7 +474,7 @@ test('codebuddy invocation forwards resolved models, custom aliases and every ef
 test('codebuddy offline fake mirrors help, JSON arrays and stream errors on exit zero', () => {
   const contract = checkTargetCliContract('codebuddy', FAKE_FILES.codebuddy);
   assert.equal(contract.ok, true, JSON.stringify(contract));
-  assert.equal(contract.verified_flags, 10);
+  assert.equal(contract.verified_flags, 11);
   for (const kind of ['ask', 'send']) {
     const inv = driver.buildInvocation({ kind, prompt: 'hello', workspace: process.cwd() });
     const spawnCmd = buildSpawnCommand(FAKE_FILES.codebuddy, inv.args);

@@ -194,7 +194,7 @@ test('codebuddy doctor discovers fake binary and checks its contract offline', (
     assert.equal(report.targets.codebuddy.binary, FAKE_FILES.codebuddy);
     assert.equal(report.targets.codebuddy.version, '2.185.0-fake');
     assert.equal(report.contracts.codebuddy.ok, true);
-    assert.equal(report.contracts.codebuddy.verified_flags, 10);
+    assert.equal(report.contracts.codebuddy.verified_flags, 11);
   }));
 
 test('codebuddy cancel tears down descendants and reports canceled', () =>

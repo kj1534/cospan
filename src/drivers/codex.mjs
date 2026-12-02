@@ -184,10 +184,12 @@ export const codexDriver = {
     effort = 'high',
     workspace,
     readonly = false,
+    noTools = false,
     permissions = 'unrestricted',
     conversationId = null,
     fileAuth = false,
   }) {
+    if (noTools) throw new Error('`--no-tools` is not supported for target "codex"');
     const unrestricted = permissions !== 'restricted';
     const modelFlags = [
       ...(model ? ['-m', model] : []),
