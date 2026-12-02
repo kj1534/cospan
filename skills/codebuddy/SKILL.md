@@ -1,6 +1,6 @@
 ---
 name: codebuddy
-description: Point-to-point headless delegation to CodeBuddy (`codebuddy`) via cospan ($cospan:codebuddy). Delegate headless tasks to CodeBuddy CLI. Model shortcuts include `flash`, `pro`, `glm`, `kimi`.
+description: Point-to-point headless delegation to CodeBuddy (`codebuddy`) via cospan ($cospan:codebuddy). Delegate headless tasks to CodeBuddy CLI.
 ---
 
 # $cospan:codebuddy — Delegate to CodeBuddy (`codebuddy`)
@@ -20,7 +20,7 @@ Always prefer the bundled `cospan` MCP tools over raw shell command calls—they
    - `restricted` *(optional)*: `true` to opt into CodeBuddy tool permission modes (defaults to `unrestricted`)
    - `model` *(optional)* / `effort` *(optional)* / `raw` *(optional)* / `timeout` *(optional, e.g. `"60m"`)*
    - `account` *(optional)*: alias configured under `accounts.codebuddy` (or `"default"` / `"inherit"` to reset; `cospan_continue` inherits the prior job's account when omitted)
-   - **Models & effort (verbatim shortcut contract)**: pass user model shortcuts **verbatim** to `model` / `--model` (`flash`, `pro`, `glm`, `kimi`), pass explicit full model IDs or `<provider>/<model>` verbatim when specified, or omit `model` / `--model` when unspecified so `cospan` uses effective target defaults (defaults to `inherit` to use CodeBuddy CLI model settings). **Never guess or expand version numbers (such as `gpt-6.0-*`) or append effort suffixes (such as `-medium`) on the host side**—always pass reasoning effort separately via `effort` / `--effort` (supported `--effort`: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) and let `cospan` resolve shortcuts deterministically at runtime.
+   - **Models & effort (verbatim shortcut contract)**: pass any configured model shortcuts or explicit full model IDs or `<provider>/<model>` **verbatim** to `model` / `--model` when specified, or omit `model` / `--model` when unspecified so `cospan` uses effective target defaults (defaults to `inherit` to use CodeBuddy CLI model settings). **Never guess or expand version numbers (such as `gpt-6.0-*`) or append effort suffixes (such as `-medium`) on the host side**—always pass reasoning effort separately via `effort` / `--effort` (supported `--effort`: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) and let `cospan` resolve shortcuts deterministically at runtime.
 
 2. **Collect (`cospan_wait`):**
    Call MCP tool `cospan_wait` with `{ "cwd": "<workspace>", "id": "<job_id>", "timeout": "20m" }` (or `{ "cwd": "<workspace>", "ids": ["<id1>", "<id2>"], "timeout": "20m" }` for batch WaitAll).

@@ -4,11 +4,12 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 export const TARGET_MODEL_SHORTCUTS = {
-  agy: ['flash', 'neon', 'carbon', 'argon', 'hydrogen', 'opus', 'sonnet'],
+  agy: ['neon', 'carbon', 'hydrogen', 'opus', 'sonnet'],
   codex: ['sol', 'terra', 'astra', 'luna'],
   claude: ['sonnet', 'opus', 'haiku', 'fable'],
-  codebuddy: ['flash', 'pro', 'glm', 'kimi'],
+  codebuddy: [],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
+  grok: ['build', 'fast'],
 };
 
 export const BUILTIN_CONFIG = {
@@ -17,8 +18,8 @@ export const BUILTIN_CONFIG = {
   accounts: { codex: {}, codebuddy: {} },
   defaults: {
     agy: {
-      model: 'gemini-3.8-flash-medium',
-      askModel: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
+      askModel: 'gemini-4-hydrogen-medium',
       effort: 'medium',
     },
     codex: {
@@ -46,17 +47,19 @@ export const BUILTIN_CONFIG = {
       askEffort: 'inherit',
       provider: 'deepseek-official',
     },
+    grok: {
+      model: 'inherit',
+      effort: 'high',
+      askModel: 'inherit',
+      askEffort: 'low',
+    },
   },
   mappings: {
     agy: {
-      'gemini-3.8-flash': 'gemini-3.8-flash-medium',
-      flash: 'gemini-3.8-flash-medium',
       'gemini-4-neon': 'gemini-4-neon-medium',
       neon: 'gemini-4-neon-medium',
       'gemini-4-carbon': 'gemini-4-carbon-medium',
       carbon: 'gemini-4-carbon-medium',
-      'gemini-4-argon': 'gemini-4-argon-medium',
-      argon: 'gemini-4-argon-medium',
       'gemini-4-hydrogen': 'gemini-4-hydrogen-medium',
       hydrogen: 'gemini-4-hydrogen-medium',
       'claude-opus-5-5': 'claude-opus-5-5-medium',
@@ -81,18 +84,17 @@ export const BUILTIN_CONFIG = {
       haiku: 'haiku',
       fable: 'fable',
     },
-    codebuddy: {
-      flash: 'deepseek-v4.1-flash',
-      pro: 'deepseek-v4-pro',
-      glm: 'glm-5.4',
-      kimi: 'kimi-k3.1-pro',
-    },
+    codebuddy: {},
     dsh: {
       flash: 'deepseek-flash',
       'v4.1-flash': 'deepseek-flash',
       'deepseek-v4.1-flash': 'deepseek-flash',
       pro: 'deepseek-v4-pro',
       'v4-pro': 'deepseek-v4-pro',
+    },
+    grok: {
+      build: 'grok-4.7',
+      fast: 'grok-4.7-build-fast',
     },
   },
 };

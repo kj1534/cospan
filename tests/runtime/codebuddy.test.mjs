@@ -82,6 +82,12 @@ test('codebuddy ask, send, observe, result and continuation use isolated offline
     );
 
     const prompt = 'literal %OS% & | "quotes"\r\n--prompt text';
+    fs.writeFileSync(
+      path.join(workspace, 'cospan.config.json'),
+      JSON.stringify({
+        mappings: { codebuddy: { flash: 'deepseek-v4.1-flash' } },
+      })
+    );
     const send = run(
       [
         'send',
@@ -264,8 +270,14 @@ test('codebuddy hard timeout after result delivers the response with a cleanup w
     assert.equal(observed.result_available, true);
   }));
 
-test('codebuddy runtime forwards aliases, verbatim models and effort overrides', () =>
-  withWorkspace(({ run }) => {
+test('codebuddy runtime forwards custom aliases, verbatim models and effort overrides', () =>
+  withWorkspace(({ run, workspace }) => {
+    fs.writeFileSync(
+      path.join(workspace, 'cospan.config.json'),
+      JSON.stringify({
+        mappings: { codebuddy: { glm: 'glm-5.4', kimi: 'kimi-k3.1-pro' } },
+      })
+    );
     const cases = [
       [['--model', 'glm', '--effort', 'xhigh'], 'glm-5.4', 'xhigh'],
       [['--model', 'kimi'], 'kimi-k3.1-pro', 'high'],
@@ -288,7 +300,13 @@ test('codebuddy runtime forwards aliases, verbatim models and effort overrides',
   }));
 
 test('codebuddy continue preserves prior model/effort and honors explicit overrides', () =>
-  withWorkspace(({ run }) => {
+  withWorkspace(({ run, workspace }) => {
+    fs.writeFileSync(
+      path.join(workspace, 'cospan.config.json'),
+      JSON.stringify({
+        mappings: { codebuddy: { glm: 'glm-5.4' } },
+      })
+    );
     const first = run([
       'send',
       '--to',

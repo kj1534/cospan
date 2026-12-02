@@ -18,7 +18,13 @@ import { listWorkspaceBoard } from '../../src/sidebar-state.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
 
-const { agy: FAKE_AGY, codex: FAKE_CODEX, claude: FAKE_CLAUDE, dsh: FAKE_DSH } = FAKE_FILES;
+const {
+  agy: FAKE_AGY,
+  codex: FAKE_CODEX,
+  claude: FAKE_CLAUDE,
+  dsh: FAKE_DSH,
+  grok: FAKE_GROK,
+} = FAKE_FILES;
 
 function assertVerbatimSkillContract(skillText, targetId) {
   const frontmatterMatch = /^---\n([\s\S]*?)\n---\n/.exec(skillText);
@@ -40,7 +46,7 @@ function assertVerbatimSkillContract(skillText, targetId) {
   assert.match(skillText, /append effort suffixes/i);
   assert.doesNotMatch(
     skillText,
-    /gpt-6\.2-|gpt-6\.1-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner/
+    /gpt-6\.2-|gpt-6\.1-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner|grok-4\./
   );
   if (targetId === 'codebuddy') {
     assert.match(skillText, /`dontAsk` for read-only work and `acceptEdits` for writable work/);
@@ -49,71 +55,95 @@ function assertVerbatimSkillContract(skillText, targetId) {
   }
 }
 
-function assertRenderedCodexSkills(codexPkgRoot) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
-    const skillPath = path.join(codexPkgRoot, 'skills', id, 'SKILL.md');
-    assert.ok(fs.existsSync(skillPath));
-    const text = fs.readFileSync(skillPath, 'utf8');
-    assertVerbatimSkillContract(text, id);
-    const drawPath = path.join(codexPkgRoot, 'skills', id, 'references', 'draw.md');
-    assert.equal(fs.existsSync(drawPath), id === 'codex');
+function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns, rejectRe) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy']) {
+    const refPath = path.join(skillsRoot, `${prefix}${id}`, 'references', relPath);
+    assert.equal(fs.existsSync(refPath), id === ownerId);
   }
-  assert.match(
-    fs.readFileSync(path.join(codexPkgRoot, 'skills', 'agy', 'SKILL.md'), 'utf8'),
-    /<skill-dir>\/\.\.\/\.\.\/bin\/cospan\.mjs/
-  );
-  assert.match(
-    fs.readFileSync(path.join(codexPkgRoot, 'skills', 'agy', 'SKILL.md'), 'utf8'),
-    /Batch vs\. separate `cospan_wait`/
-  );
-  const mcpDraw = fs.readFileSync(
-    path.join(codexPkgRoot, 'skills', 'codex', 'references', 'draw.md'),
+  const ref = fs.readFileSync(
+    path.join(skillsRoot, `${prefix}${ownerId}`, 'references', relPath),
     'utf8'
   );
-  assert.match(mcpDraw, /\$imagegen/);
-  assert.match(mcpDraw, /cospan_send/);
-  assert.match(mcpDraw, /cospan_continue/);
-  assert.match(mcpDraw, /Explicit opt-in only/);
+  for (const re of patterns) assert.match(ref, re);
+  if (rejectRe) assert.doesNotMatch(ref, rejectRe);
 }
 
-function assertAgyDrawReference(agyPluginDir, platform = process.platform) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
-    const drawPath = path.join(agyPluginDir, 'skills', `cospan-${id}`, 'references', 'draw.md');
-    assert.equal(fs.existsSync(drawPath), id === 'codex');
+function assertRenderedCodexSkills(codexPkgRoot) {
+  const skillsRoot = path.join(codexPkgRoot, 'skills');
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy']) {
+    assertVerbatimSkillContract(fs.readFileSync(path.join(skillsRoot, id, 'SKILL.md'), 'utf8'), id);
   }
-  const agyCodexSkill = fs.readFileSync(
-    path.join(agyPluginDir, 'skills', 'cospan-codex', 'SKILL.md'),
-    'utf8'
+  const agySkill = fs.readFileSync(path.join(skillsRoot, 'agy', 'SKILL.md'), 'utf8');
+  assert.match(agySkill, /<skill-dir>\/\.\.\/\.\.\/bin\/cospan\.mjs/);
+  assert.match(agySkill, /Batch vs\. separate `cospan_wait`/);
+  assert.match(
+    fs.readFileSync(path.join(skillsRoot, 'grok', 'SKILL.md'), 'utf8'),
+    /references\/live-search\.md/
   );
+  assertReferenceExclusive(skillsRoot, '', 'draw.md', 'codex', [
+    /\$imagegen/,
+    /cospan_send/,
+    /cospan_continue/,
+    /Explicit opt-in only/,
+  ]);
+  const liveSearchRe = [
+    /SKILL\.md/,
+    /web_search/,
+    /x_keyword_search/,
+    /--readonly/,
+    /readonly: true/,
+    /grok login/,
+  ];
+  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|cospan_send|send --to grok/;
+  assertReferenceExclusive(
+    skillsRoot,
+    '',
+    'live-search.md',
+    'grok',
+    liveSearchRe,
+    liveSearchForbid
+  );
+}
+
+function assertAgyReferences(agyPluginDir, platform = process.platform) {
+  const skillsRoot = path.join(agyPluginDir, 'skills');
+  const agyCodexSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-codex', 'SKILL.md'), 'utf8');
   assert.match(agyCodexSkill, /references\/draw\.md/);
   assert.match(agyCodexSkill, /only when explicitly requested via Codex/i);
-  const agyJobsSkill = fs.readFileSync(
-    path.join(agyPluginDir, 'skills', 'cospan-jobs', 'SKILL.md'),
-    'utf8'
+  assert.match(
+    fs.readFileSync(path.join(skillsRoot, 'cospan-grok', 'SKILL.md'), 'utf8'),
+    /references\/live-search\.md/
   );
+  const agyJobsSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-jobs', 'SKILL.md'), 'utf8');
   assert.match(agyJobsSkill, /send --to <target> --wait/);
-  const agyDraw = fs.readFileSync(
-    path.join(agyPluginDir, 'skills', 'cospan-codex', 'references', 'draw.md'),
-    'utf8'
+  assertReferenceExclusive(skillsRoot, 'cospan-', 'draw.md', 'codex', [
+    /\$imagegen/,
+    /--effort low/,
+    /Explicit opt-in only/,
+  ]);
+  const liveSearchRe = [/SKILL\.md/, /web_search/, /x_keyword_search/, /--readonly/, /grok login/];
+  const liveSearchForbid = /grok-4\.|image_gen|image_to_video|cospan_send|send --to grok/;
+  assertReferenceExclusive(
+    skillsRoot,
+    'cospan-',
+    'live-search.md',
+    'grok',
+    liveSearchRe,
+    liveSearchForbid
   );
-  assert.match(agyDraw, /\$imagegen/);
-  assert.match(agyDraw, /--effort low/);
-  assert.match(agyDraw, /Explicit opt-in only/);
+  const agyDraw = fs.readFileSync(path.join(skillsRoot, 'cospan-codex/references/draw.md'), 'utf8');
   if (platform === 'win32') {
     assert.match(agyCodexSkill, /send --to codex --wait/);
     assert.match(agyCodexSkill, /continue --id <job-id> --wait/);
     assert.match(agyCodexSkill, /Never split `send` and `wait`/);
     assert.match(agyDraw, /send --to codex --wait --effort low/);
-    assert.match(agyDraw, /continue --id <job-id> --wait/);
   } else {
     assert.match(agyCodexSkill, /Batch vs\. separate `wait`/);
     assert.match(agyCodexSkill, /Single-command option \(`--wait`\)/);
     assert.doesNotMatch(agyCodexSkill, /send --to codex --wait/);
-    assert.match(agyDraw, /continue --id <job-id> --effort low/);
     assert.doesNotMatch(agyDraw, /send --to codex --wait/);
   }
 }
-
 const MCP_CWD_SCHEMA_RE = /^(?:\.\/|\$\{PLUGIN_ROOT\}(?:\/|$)|\$\{PLUGIN_DATA\}(?:\/|$))/;
 
 async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir) {
@@ -193,38 +223,26 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       codex: mkTarget('codex', FAKE_CODEX, '0.167.2-fake'),
       claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
       dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
+      grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
       codebuddy: mkTarget('codebuddy', FAKE_FILES.codebuddy, '2.185.0-fake'),
     };
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
-    assert.deepEqual(agyRes.skills, [
-      'cospan-agy',
-      'cospan-codex',
-      'cospan-claude',
-      'cospan-dsh',
-      'cospan-codebuddy',
-      'cospan-jobs',
-    ]);
-    assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-agy', 'SKILL.md')));
-    assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-codex', 'SKILL.md')));
-    assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-claude', 'SKILL.md')));
-    assert.ok(fs.existsSync(path.join(agyRes.pluginDir, 'skills', 'cospan-dsh', 'SKILL.md')));
-    for (const id of ['agy', 'codex', 'claude', 'dsh', 'codebuddy']) {
-      const agySkill = fs.readFileSync(
-        path.join(agyRes.pluginDir, 'skills', `cospan-${id}`, 'SKILL.md'),
-        'utf8'
-      );
-      assertVerbatimSkillContract(agySkill, id);
+    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok', 'codebuddy'];
+    assert.deepEqual(agyRes.skills, [...targets.map((t) => `cospan-${t}`), 'cospan-jobs']);
+    for (const id of targets) {
+      const p = path.join(agyRes.pluginDir, 'skills', `cospan-${id}`, 'SKILL.md');
+      assertVerbatimSkillContract(fs.readFileSync(p, 'utf8'), id);
     }
-    assertAgyDrawReference(agyRes.pluginDir);
+    assertAgyReferences(agyRes.pluginDir);
     const otherPlatform = process.platform === 'win32' ? 'darwin' : 'win32';
     const otherRes = installForAgyHost({
       discovered,
       platform: otherPlatform,
       pluginsRoot: path.join(tmp, `agy-plugins-${otherPlatform}`),
     });
-    assertAgyDrawReference(otherRes.pluginDir, otherPlatform);
+    assertAgyReferences(otherRes.pluginDir, otherPlatform);
 
     const agyManifest = JSON.parse(
       fs.readFileSync(path.join(agyRes.pluginDir, 'plugin.json'), 'utf8')
@@ -256,14 +274,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       packageRoot: codexPkgRoot,
       marketplaceRoot: marketRoot,
     });
-    assert.deepEqual(codexRes.skills, [
-      '$cospan:agy',
-      '$cospan:codex',
-      '$cospan:claude',
-      '$cospan:dsh',
-      '$cospan:codebuddy',
-      'cospan:jobs',
-    ]);
+    assert.deepEqual(codexRes.skills, [...targets.map((t) => `$cospan:${t}`), 'cospan:jobs']);
     assertRenderedCodexSkills(codexPkgRoot);
 
     const mcpJson = JSON.parse(fs.readFileSync(path.join(codexPkgRoot, '.mcp.json'), 'utf8'));
@@ -322,12 +333,36 @@ test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', as
   assert.ok(registeredSkillProvider);
   const dshSkills = await registeredSkillProvider.list();
   assert.ok(dshSkills.some((s) => s.name === 'cospan-agy' && s.invocation.userInvocable === true));
+  const grokCandidate = dshSkills.find(
+    (s) => s.name === 'cospan-grok' && s.invocation.userInvocable === true
+  );
+  assert.ok(grokCandidate);
+  assert.ok(
+    fs.existsSync(path.join(grokCandidate.resourceBase.path, 'references', 'live-search.md'))
+  );
+  const grokHydrated = await registeredSkillProvider.get(grokCandidate);
+  assert.ok(grokHydrated.content.includes('/references/live-search.md'));
   assert.ok(
     dshSkills.some((s) => s.name === 'cospan-jobs' && s.invocation.userInvocable === false)
   );
   assert.ok(registeredDshTools.some((t) => t.name === 'cospan_send'));
   assert.ok(registeredDshTools.some((t) => t.name === 'cospan_wait'));
 });
+
+function assertMcpModelDescriptionContract(description) {
+  assert.match(description, /verbatim/i);
+  assert.match(description, /never guess version numbers/i);
+  for (const shortcuts of Object.values(TARGET_MODEL_SHORTCUTS)) {
+    for (const shortcut of shortcuts) {
+      const escaped = shortcut.replaceAll('.', '\\.');
+      assert.match(
+        description,
+        new RegExp(`(^|[^a-z0-9._-])${escaped}([^a-z0-9._-]|$)`, 'i'),
+        `MCP model description must include active shortcut "${shortcut}"`
+      );
+    }
+  }
+}
 
 test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_wait', async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-mcp-repo-'));
@@ -381,8 +416,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     const list = await rpc('tools/list', {});
     const sendTool = list.result.tools.find((t) => t.name === 'cospan_send');
     assert.ok(sendTool);
-    assert.match(sendTool.inputSchema.properties.model.description, /verbatim/i);
-    assert.match(sendTool.inputSchema.properties.model.description, /never guess version numbers/i);
+    assertMcpModelDescriptionContract(sendTool.inputSchema.properties.model.description);
     const waitTool = list.result.tools.find((t) => t.name === 'cospan_wait');
     assert.ok(waitTool);
     assert.equal(waitTool.inputSchema.properties.ids.type, 'array');
@@ -450,4 +484,28 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     fs.rmSync(`${repo}-cfg`, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
+});
+
+test('Grok Build plugin manifests expose valid catalog source and cospan stdio MCP', () => {
+  const pkgRoot = path.resolve(path.dirname(MCP_SERVER), '..', '..');
+  const plugin = JSON.parse(
+    fs.readFileSync(path.join(pkgRoot, '.grok-plugin', 'plugin.json'), 'utf8')
+  );
+  const market = JSON.parse(
+    fs.readFileSync(path.join(pkgRoot, '.grok-plugin', 'marketplace.json'), 'utf8')
+  );
+  assert.equal(plugin.name, 'cospan');
+  assert.equal(plugin.mcpServers?.cospan?.command, 'node');
+  assert.deepEqual(plugin.mcpServers?.cospan?.args, ['${GROK_PLUGIN_ROOT}/src/mcp/cospan-mcp.mjs']);
+  assert.equal(market.name, 'cospan');
+  const entry = market.plugins?.[0];
+  assert.equal(entry?.name, 'cospan');
+  // Grok's MarketplaceRelativePath::parse strips leading `./` and rejects an empty relative path.
+  assert.notEqual(typeof entry?.source, 'string');
+  assert.deepEqual(entry?.source, {
+    source: 'url',
+    url: 'https://github.com/keli-wen/cospan.git',
+  });
+  assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'SKILL.md')));
+  assert.ok(fs.existsSync(path.join(pkgRoot, 'skills', 'grok', 'references', 'live-search.md')));
 });

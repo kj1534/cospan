@@ -15,13 +15,9 @@ test('codebuddy resolves defaults, shortcuts, verbatim models, inherit and valid
   const config = { defaults: {}, mappings: {} };
   assert.deepEqual(resolve({ config }), { model: null, effort: 'high' });
   assert.deepEqual(resolve({ kind: 'ask', config }), { model: null, effort: 'low' });
-  for (const shortcut of TARGET_MODEL_SHORTCUTS.codebuddy) {
-    assert.equal(
-      resolve({ model: shortcut, config }).model,
-      BUILTIN_CONFIG.mappings.codebuddy[shortcut]
-    );
-  }
-  for (const model of ['provider/Model-X', 'glm-5.4', 'custom Mixed CASE']) {
+  assert.deepEqual(TARGET_MODEL_SHORTCUTS.codebuddy, []);
+  assert.deepEqual(BUILTIN_CONFIG.mappings.codebuddy, {});
+  for (const model of ['provider/Model-X', 'glm-5.4', 'flash', 'custom Mixed CASE']) {
     assert.equal(resolve({ model, config }).model, model);
   }
   for (const model of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
@@ -424,8 +420,18 @@ test('codebuddy foreground surfaces error events before or after result on nonze
   }
 });
 
-test('codebuddy invocation forwards resolved models, aliases and every effort', () => {
-  const config = { defaults: {}, mappings: {} };
+test('codebuddy invocation forwards resolved models, custom aliases and every effort', () => {
+  const config = {
+    defaults: {},
+    mappings: {
+      codebuddy: {
+        flash: 'deepseek-v4.1-flash',
+        pro: 'deepseek-v4-pro',
+        glm: 'glm-5.4',
+        kimi: 'kimi-k3.1-pro',
+      },
+    },
+  };
   const models = [
     ['flash', 'deepseek-v4.1-flash'],
     ['pro', 'deepseek-v4-pro'],

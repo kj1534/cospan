@@ -3,12 +3,14 @@ import { claudeDriver } from './claude.mjs';
 import { codexDriver } from './codex.mjs';
 import { codebuddyDriver } from './codebuddy.mjs';
 import { dshDriver } from './dsh.mjs';
+import { grokDriver } from './grok.mjs';
 
 export const DRIVERS = {
   agy: agyDriver,
   codex: codexDriver,
   claude: claudeDriver,
   dsh: dshDriver,
+  grok: grokDriver,
   codebuddy: codebuddyDriver,
 };
 
@@ -16,7 +18,7 @@ export const PHASE2_TARGETS = new Set();
 
 export function getDriver(targetId) {
   if (!targetId) {
-    throw new Error('missing target harness: pass `--to <agy|codex|claude|dsh|codebuddy>`');
+    throw new Error('missing target harness: pass `--to <agy|codex|claude|dsh|grok|codebuddy>`');
   }
   const id = String(targetId).toLowerCase();
   if (DRIVERS[id]) return DRIVERS[id];

@@ -50,7 +50,7 @@ function maybeEmitUpdateNotice(config) {
 }
 
 export async function cmdSend(opts) {
-  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|codebuddy>`');
+  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|grok|codebuddy>`');
   validatePermissionsFlags(opts);
   validateWaitFlags(opts);
   const prompt = readTaskPrompt(opts);
@@ -308,7 +308,7 @@ async function executeForegroundAsk(
 }
 
 export async function cmdAsk(opts) {
-  if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|codebuddy>`');
+  if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|grok|codebuddy>`');
   validatePermissionsFlags(opts);
   const driver = getDriver(opts.to);
   const binary = resolveTargetBinary(driver.id);
