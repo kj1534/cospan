@@ -1,13 +1,11 @@
-import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { setTimeout as delay } from 'node:timers/promises';
+import { requestCodexAppServer } from './codex-app-server.mjs';
 import { quotaResetFields } from './quota-format.mjs';
-import { buildSpawnCommand, resolveTargetBinary } from './targets.mjs';
-import { PACKAGE_VERSION } from './update-check.mjs';
+import { resolveTargetBinary } from './targets.mjs';
 
 const PLAN_TYPES = new Set([
   'free',
@@ -37,85 +35,6 @@ function parseLine(line) {
     return JSON.parse(line);
   } catch {
     return null;
-  }
-}
-
-function launchAppServer(binary, env, fileAuth) {
-  const args = ['app-server', '--listen', 'stdio://'];
-  if (fileAuth) args.unshift('-c', 'cli_auth_credentials_store="file"');
-  try {
-    const command = buildSpawnCommand(binary, args);
-    return spawn(command.cmd, command.args, {
-      stdio: ['pipe', 'pipe', 'ignore'],
-      windowsHide: true,
-      windowsVerbatimArguments: Boolean(command.windowsVerbatimArguments),
-      env: env ? { ...process.env, ...env } : process.env,
-    });
-  } catch {
-    throw new Error('app-server failed to start');
-  }
-}
-
-function stopAppServer(child) {
-  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform === 'win32') {
-    const result = spawnSync('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true,
-      timeout: 2000,
-    });
-    if (result.status === 0) return;
-  }
-  try {
-    child.kill('SIGKILL');
-  } catch {
-    // The process may already have exited.
-  }
-}
-
-async function readLive(binary, { env, fileAuth, timeoutMs }) {
-  const child = launchAppServer(binary, env, fileAuth);
-  const closed = new Promise((resolve) => child.once('close', resolve));
-  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  let timer;
-  try {
-    return await new Promise((resolve, reject) => {
-      const fail = (message) => reject(new Error(message));
-      const send = (message) => child.stdin.write(JSON.stringify(message) + '\n');
-      const exited = () => fail('app-server exited before returning quota');
-      let initialized = false;
-
-      child.on('error', () => fail('app-server failed to start'));
-      child.once('close', exited);
-      child.stdin.on('error', exited);
-      lines.on('error', exited);
-      lines.on('line', (line) => {
-        const message = parseLine(line);
-        if (message?.method) return;
-        if (message?.id === 1 && !initialized) {
-          if (!message.result || message.error) return fail('app-server initialization failed');
-          initialized = true;
-          send({ method: 'initialized' });
-          send({ id: 2, method: 'account/rateLimits/read' });
-        } else if (message?.id === 2 && initialized) {
-          if (!message.result || message.error) return fail('app-server quota request failed');
-          resolve(message.result);
-        }
-      });
-      timer = setTimeout(() => fail('app-server timed out'), timeoutMs);
-      send({
-        id: 1,
-        method: 'initialize',
-        params: { clientInfo: { name: 'cospan-quota', version: PACKAGE_VERSION } },
-      });
-    });
-  } finally {
-    clearTimeout(timer);
-    stopAppServer(child);
-    child.stdin.destroy();
-    child.stdout.destroy();
-    lines.close();
-    await Promise.race([closed, delay(1500, undefined, { ref: false })]);
   }
 }
 
@@ -223,7 +142,12 @@ async function readLatestSnapshot(codexHome, nowMs, timeoutMs) {
 async function probeLive(binary, options, nowMs) {
   if (!binary) return {};
   try {
-    const result = await readLive(binary, options);
+    const result = await requestCodexAppServer(binary, {
+      ...options,
+      clientName: 'cospan-quota',
+      requestName: 'quota',
+      method: 'account/rateLimits/read',
+    });
     const limits = result.rateLimitsByLimitId?.codex || result.rateLimits;
     const normalized = normalizeLimits(limits, nowMs, result.ordinaryUsageAllowed);
     return { normalized };

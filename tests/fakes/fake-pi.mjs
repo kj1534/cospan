@@ -53,6 +53,16 @@ function emitTool(toolName, file) {
 }
 
 const argv = process.argv.slice(2);
+if (argv[0] === '--list-models') {
+  const marker = process.env.FAKE_PI_MODELS_MARK_FILE;
+  if (marker) fs.writeFileSync(marker, '');
+  process.stdout.write(
+    'provider  model                     context  max-out  thinking  images\r\n' +
+      'magpie    auto/deepseek-v4.1-flash  1.0M     393.2K   yes       no\r\n' +
+      'example   vision                   128K     8K       no        yes\r\n'
+  );
+  process.exit(0);
+}
 if (argv.includes('--help')) {
   process.stdout.write(HELP_TEXT + '\n');
   process.exit(0);

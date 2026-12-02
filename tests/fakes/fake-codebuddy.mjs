@@ -66,7 +66,19 @@ function parseArgs(argv) {
 
 const argv = process.argv.slice(2);
 if (argv.includes('--help')) {
-  process.stdout.write(`${HELP_TEXT}\n`);
+  const commands =
+    process.env.FAKE_CODEBUDDY_NATIVE_MODELS === '1'
+      ? 'Commands:\r\n  models    List available models\r\n'
+      : '';
+  process.stdout.write(
+    `${HELP_TEXT}\r\n  --model <model>  Currently supported: ` +
+      '(default-model, fast-model, balanced-model, primary-model, hy4-preview)\r\n' +
+      commands
+  );
+  process.exit(0);
+}
+if (argv[0] === 'models' && process.env.FAKE_CODEBUDDY_NATIVE_MODELS === '1') {
+  process.stdout.write('{"models":[{"id":"native-model","display_name":"Native Model"}]}\n');
   process.exit(0);
 }
 if (argv.some((arg) => ['--version', '-V', '-v'].includes(arg))) {
