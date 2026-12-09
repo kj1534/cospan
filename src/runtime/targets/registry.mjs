@@ -150,7 +150,9 @@ function fallbackCandidates(spec, platform = process.platform) {
     ...(spec.winFallbacks ? spec.winFallbacks(home) : []),
     path.join(appData, 'npm', spec.binName),
     path.join(home, '.local', 'bin', spec.binName),
-    path.join(localAppData, 'Programs', ...spec.winProgramSubpath),
+    ...(spec.winProgramSubpath
+      ? [path.join(localAppData, 'Programs', ...spec.winProgramSubpath)]
+      : []),
   ];
 }
 

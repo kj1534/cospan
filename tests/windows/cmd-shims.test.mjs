@@ -184,6 +184,7 @@ test(
       assert.equal(path.resolve(discovered.codex.binary), path.resolve(codexShim));
       assert.equal(discovered.claude.installed, true, JSON.stringify(discovered.claude));
       assert.equal(path.resolve(discovered.claude.binary), path.resolve(claudeShim));
+      assert.equal(discovered.pi.installed, false, JSON.stringify(discovered.pi));
     } finally {
       rmTree(root);
     }
