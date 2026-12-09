@@ -1,7 +1,7 @@
 {
   "name": "cospan",
   "version": "0.2.2",
-  "description": "Persona-free cross-harness delegation & programmable workflows for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, $cospan:flow + cospan MCP).",
+  "description": "Persona-free cross-harness delegation & programmable workflows for Codex ($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, $cospan:pi, $cospan:flow + cospan MCP).",
   "keywords": [
     "cospan",
     "cospan-flow",
@@ -20,6 +20,7 @@
     "deepseek-harness",
     "dsh",
     "grok",
+    "pi-coding-agent",
     "multi-harness",
     "delegation"
   ],
@@ -27,7 +28,7 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Cospan",
-    "shortDescription": "Delegate tasks or run programmable cross-harness workflows across Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build.",
+    "shortDescription": "Delegate tasks or run programmable cross-harness workflows across Antigravity, Codex, Claude Code, DeepSeek Harness, Grok Build, and Pi.",
     "developerName": "Keli Wen",
     "category": "Developer Tools",
     "capabilities": [

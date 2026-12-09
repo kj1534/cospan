@@ -156,7 +156,7 @@ export default async ({ prompt: taskPrompt }) => {
 
 ## Install
 
-Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`).
+Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`, `pi`).
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
@@ -232,6 +232,7 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 | **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
 | **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
 | **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                |
+| **Pi Coding Agent** (`pi`)   | Pi · multi-provider         | `$cospan:*` | `inherit` (defer to Pi model & thinking settings)              |
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 
@@ -258,7 +259,7 @@ _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approa
 
 ### Can I call OpenAI Codex from Claude Code (and vice versa)?
 
-Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, and **Grok Build (`grok`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
+Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, **Grok Build (`grok`)**, and **Pi Coding Agent (`pi`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
 
 ### How do I orchestrate Claude Code, Codex, and Antigravity together in one workflow?
 
@@ -266,7 +267,7 @@ Use `/cospan-<harness>` for ad-hoc background dispatches, or save recurring mult
 
 ### Does Cospan require a new IDE, API keys, or reverse proxies?
 
-No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`), reusing your existing subscriptions without proxying credentials.
+No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`, `pi`), reusing your existing subscriptions without proxying credentials.
 
 ### How does Cospan avoid bloating my main context window?
 

@@ -24,6 +24,20 @@ export function savePinnedTargets(targets) {
   return targetsFilePath();
 }
 
+function nvmPiCandidates(home) {
+  const versions = path.join(home, '.nvm', 'versions', 'node');
+  try {
+    return fs
+      .readdirSync(versions, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^v\d+\.\d+\.\d+$/.test(entry.name))
+      .map((entry) => entry.name)
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+      .map((version) => path.join(versions, version, 'bin', 'pi'));
+  } catch {
+    return [];
+  }
+}
+
 const CANDIDATE_SPECS = {
   agy: {
     envVar: 'AGY_BIN',
@@ -81,6 +95,21 @@ const CANDIDATE_SPECS = {
       path.join(home, '.local', 'bin', 'grok'),
       '/opt/homebrew/bin/grok',
       '/usr/local/bin/grok',
+    ],
+  },
+  pi: {
+    envVar: 'PI_BIN',
+    binName: 'pi',
+    phase: 1,
+    winProgramSubpath: ['pi', 'bin', 'pi'],
+    posixFallbacks: (home) => [
+      path.join(home, '.local', 'bin', 'pi'),
+      ...nvmPiCandidates(home),
+      '/opt/homebrew/bin/pi',
+      '/usr/local/bin/pi',
+      path.join(home, '.npm-global', 'bin', 'pi'),
+      path.join(home, '.volta', 'bin', 'pi'),
+      path.join(path.dirname(process.execPath), 'pi'),
     ],
   },
 };
@@ -285,6 +314,7 @@ export function probeTargetVersion(binary) {
     const r = spawnSync(spawnCmd.cmd, spawnCmd.args, {
       encoding: 'utf8',
       timeout: 3000,
+      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
     });
