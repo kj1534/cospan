@@ -67,6 +67,10 @@ test('Pi ask and inline wait forward stdin with the read-only tool allowlist', (
   assert.match(ask.stdout, /no_session=true resumed=false session=none/);
   assert.match(ask.stdout, /prompt_echo=quick question/);
 
+  const noTools = run(['ask', '--to', 'pi', '--no-tools', '--prompt', 'prompt only']);
+  assert.equal(noTools.code, 0, noTools.stderr);
+  assert.match(noTools.stdout, /tools=none no_mcp=true/);
+
   const prompt = 'literal %OS% & | "quotes"\r\n--prompt text';
   const sent = run(
     ['send', '--to', 'pi', '--readonly', '--raw', '--wait', '--timeout', '20s', '--stdin'],
@@ -196,7 +200,7 @@ test('doctor discovers Pi and checks its help contract offline', (t) => {
   assert.equal(report.targets.pi.binary, FAKE_FILES.pi);
   assert.equal(report.targets.pi.version, '1.7.0-fake');
   assert.equal(report.contracts.pi.ok, true);
-  assert.equal(report.contracts.pi.verified_flags, 8);
+  assert.equal(report.contracts.pi.verified_flags, 9);
 });
 
 test('MCP accepts Pi and forwards thinking overrides to ask and send', async (t) => {
@@ -205,19 +209,20 @@ test('MCP accepts Pi and forwards thinking overrides to ask and send', async (t)
     const tool = TOOLS.find((item) => item.name === name);
     assert.ok(tool.inputSchema.properties.to.enum.includes('pi'));
     assert.ok(tool.inputSchema.properties.effort.enum.includes('off'));
-    assert.ok(tool.inputSchema.properties.effort.enum.includes('off'));
+    assert.equal(tool.inputSchema.properties.no_tools.type, 'boolean');
   }
   const args = { cwd, to: 'pi', prompt: 'MCP prompt', model: 'provider/custom', effort: 'off' };
   const ask = await callTool(COSPAN_BIN, 'cospan_ask', args, { env });
   assert.equal(ask.isError, false, JSON.stringify(ask));
   assert.match(ask.content[0].text, /pi_model=provider\/custom thinking=off/);
   assert.match(ask.content[0].text, READONLY);
-  const sent = await callTool(COSPAN_BIN, 'cospan_send', { ...args, readonly: true }, { env });
+  const sent = await callTool(COSPAN_BIN, 'cospan_send', { ...args, no_tools: true }, { env });
   assert.equal(sent.isError, false, JSON.stringify(sent));
-  const { job_id: id } = JSON.parse(sent.content[0].text);
+  const { job_id: id, no_tools: noTools } = JSON.parse(sent.content[0].text);
+  assert.equal(noTools, true);
   pending.add(id);
   const answer = wait(id);
   assert.match(answer, /pi_model=provider\/custom thinking=off/);
-  assert.match(answer, READONLY);
+  assert.match(answer, /tools=none no_mcp=true/);
   assert.match(answer, /MCP prompt/);
 });

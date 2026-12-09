@@ -2,9 +2,10 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 
-const HELP_TEXT = '--mode -p --print --session --no-session --model --thinking --tools --no-mcp';
+const HELP_TEXT =
+  '--mode -p --print --session --no-session --model --thinking --tools ' + '--no-tools --no-mcp';
 const VALUE_FLAGS = new Set(['--mode', '--session', '--model', '--thinking', '--tools']);
-const BOOL_FLAGS = new Set(['-p', '--print', '--no-session', '--no-mcp']);
+const BOOL_FLAGS = new Set(['-p', '--print', '--no-session', '--no-tools', '--no-mcp']);
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
 function fail(message) {
@@ -66,7 +67,8 @@ const noSession = flags.has('--no-session');
 const session = resume || randomUUID();
 const model = flags.get('--model') ?? 'default';
 const thinking = flags.get('--thinking') ?? 'default';
-const tools = flags.get('--tools') ?? 'default';
+const noTools = flags.has('--no-tools');
+const tools = flags.get('--tools') ?? (noTools ? 'none' : 'default');
 const noMcp = flags.has('--no-mcp');
 const failMode = process.env.FAKE_PI_FAIL;
 const cwd = process.cwd();
@@ -78,10 +80,12 @@ emit('turn_start');
 const delay = Number(process.env.FAKE_PI_DELAY_MS || 0);
 if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
 
-emitTool('read', 'README.md');
-if (tools === 'default') {
-  emitTool('edit', 'updated.txt');
-  emitTool('write', 'created.txt');
+if (!noTools) {
+  emitTool('read', 'README.md');
+  if (tools === 'default') {
+    emitTool('edit', 'updated.txt');
+    emitTool('write', 'created.txt');
+  }
 }
 
 const text =

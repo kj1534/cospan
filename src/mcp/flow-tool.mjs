@@ -62,6 +62,18 @@ function hasValidFlowLaunchId(stdout) {
 }
 
 export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, args, cwd, env) {
+  const accessFlag = ['no_tools', 'readonly'].find((key) => args[key] !== undefined);
+  if (accessFlag) {
+    return {
+      isError: true,
+      content: [
+        {
+          type: 'text',
+          text: `cospan_flow: \`${accessFlag}\` must be configured per \`agent()\``,
+        },
+      ],
+    };
+  }
   if (args.list) {
     const res = await runCliAsync(cospanBin, ['flow', 'list', '--json'], { cwd, env });
     return formatTextOutcome(res, res.exitCode !== 0);

@@ -10,6 +10,7 @@ import { fileExistsRetry } from '../runtime/jobs/state-lock.mjs';
 import {
   findJob,
   liveJobOutcome,
+  jobAccessLabel,
   liveJobStatus,
   loadState,
   lookupJob,
@@ -175,7 +176,7 @@ export function cmdStatus(opts) {
   }
   process.stdout.write('id | target | access | status | started | finished\n');
   for (const j of jobs.slice(-20)) {
-    const access = j.readonly ? 'readonly' : 'writable';
+    const access = jobAccessLabel(j);
     const finished = j.finished_at || '-';
     process.stdout.write(
       `${j.id} | ${j.target} | ${access} | ${j.status} | ${j.started_at} | ${finished}\n`

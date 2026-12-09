@@ -9,6 +9,13 @@ const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
 };
+const NO_TOOLS_PROP = {
+  type: 'boolean',
+  description:
+    'Set true to disable tools and MCP servers on claude and pi. ' +
+    'Claude Code uses an empty tool allowlist and `--strict-mcp-config`; enterprise-managed ' +
+    'MCP policy can reject this mode. Mutually exclusive with readonly.',
+};
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
   'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
@@ -48,6 +55,7 @@ export const TOOLS = [
             'Set true for read-only inspection/review/research; ' +
             'false (default) allows workspace edits.',
         },
+        no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
           description:
@@ -137,6 +145,20 @@ export const TOOLS = [
           description: 'Optional target filter when `last: true`.',
         },
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
+        readonly: {
+          type: 'boolean',
+          description:
+            'Set true for read-only access. ' +
+            'Set false for writable access unless no_tools is true. ' +
+            'Omit both access flags to inherit the prior mode.',
+        },
+        no_tools: {
+          ...NO_TOOLS_PROP,
+          description:
+            NO_TOOLS_PROP.description +
+            ' Set false for writable access unless readonly is true. ' +
+            'Omit both access flags to inherit the prior mode.',
+        },
         restricted: {
           type: 'boolean',
           description: RESTRICTED_PARAM_DESC,
@@ -195,6 +217,7 @@ export const TOOLS = [
         cwd: CWD_PROP,
         to: { type: 'string', enum: TARGET_ENUM, description: 'Target harness ID.' },
         prompt: { type: 'string', description: 'Short question to ask.' },
+        no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
           description: RESTRICTED_PARAM_DESC,
@@ -218,6 +241,7 @@ const EXIT_STATUS_LABELS = {
 };
 
 function appendCommonExecFlags(cliArgs, args) {
+  if (args.no_tools === true) cliArgs.push('--no-tools');
   if (args.restricted === true) cliArgs.push('--restricted');
   else if (args.restricted === false) cliArgs.push('--unrestricted');
   if (args.model) cliArgs.push('--model', String(args.model));
@@ -287,6 +311,10 @@ const TOOL_HANDLERS = {
       cliArgs.push('--id', String(args.id || ''));
     }
     cliArgs.push('--stdin', '--json');
+    if (args.readonly === true) cliArgs.push('--readonly');
+    else if (args.no_tools !== true && (args.no_tools === false || args.readonly === false)) {
+      cliArgs.push('--writable');
+    }
     appendCommonExecFlags(cliArgs, args);
     const res = await runCliAsync(cospanBin, cliArgs, {
       cwd,
@@ -329,12 +357,26 @@ const TOOL_HANDLERS = {
   },
 };
 
+function validateToolAccess(args) {
+  if (args.no_tools !== undefined && typeof args.no_tools !== 'boolean') {
+    return '`no_tools` must be a boolean';
+  }
+  if (args.no_tools === true && args.readonly === true) {
+    return '`no_tools` and `readonly` cannot both be true';
+  }
+  return null;
+}
+
 export async function callTool(cospanBin, name, args = {}, options = {}) {
   const handler = Object.prototype.hasOwnProperty.call(TOOL_HANDLERS, name)
     ? TOOL_HANDLERS[name]
     : null;
   if (!handler) {
     throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
+  }
+  const argError = name === 'cospan_flow' ? null : validateToolAccess(args || {});
+  if (argError) {
+    return { isError: true, content: [{ type: 'text', text: `cospan: ${argError}` }] };
   }
   const cwdCheck = validateToolCwd(args?.cwd);
   if (!cwdCheck.ok) {

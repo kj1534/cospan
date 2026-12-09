@@ -5,7 +5,7 @@ import path from 'node:path';
 const HELP_TEXT = [
   '--print --output-format --verbose --add-dir --resume --model --effort',
   '--permission-mode --permission-prompts --dangerously-skip-permissions',
-  '--restricted --disallowed-tools --no-session-persistence',
+  '--restricted --disallowed-tools --no-session-persistence --tools --strict-mcp-config',
 ].join(' ');
 
 function parseFakeClaudeArgs(argv) {
@@ -22,6 +22,8 @@ function parseFakeClaudeArgs(argv) {
     skipPerms: false,
     restricted: false,
     disallowedTools: '',
+    tools: 'default',
+    strictMcp: false,
     noPersist: false,
     promptArg: null,
   };
@@ -37,6 +39,7 @@ function parseFakeClaudeArgs(argv) {
     '--permission-prompts': (v) => (state.permPrompts = v),
     '--disallowed-tools': (v) => (state.disallowedTools = v),
     '--disallowedTools': (v) => (state.disallowedTools = v),
+    '--tools': (v) => (state.tools = v),
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -45,6 +48,7 @@ function parseFakeClaudeArgs(argv) {
     else if (a === '--verbose') state.verbose = true;
     else if (a === '--dangerously-skip-permissions') state.skipPerms = true;
     else if (a === '--restricted') state.restricted = true;
+    else if (a === '--strict-mcp-config') state.strictMcp = true;
     else if (a === '--no-session-persistence') state.noPersist = true;
     else if (valueFlags[a]) valueFlags[a](argv[++i] || '');
     else if (!a.startsWith('-')) state.promptArg = a;
@@ -84,6 +88,11 @@ if (argv.includes('--help') || argv.includes('-h')) {
 const st = parseFakeClaudeArgs(argv);
 validateClaudeFlags(st);
 
+if (st.strictMcp && process.env.FAKE_CLAUDE_MCP_POLICY_ERROR === '1') {
+  process.stderr.write('Error: enterprise MCP policy forbids --strict-mcp-config\n');
+  process.exit(1);
+}
+
 if (process.env.FAKE_CLAUDE_UNAUTH === '1') {
   process.stderr.write('Not logged in · Please run /login\n');
   process.exit(1);
@@ -101,11 +110,21 @@ if (process.env.FAKE_CLAUDE_TOUCH_FILE) {
   );
 }
 
+const evalVerdict =
+  st.model === process.env.FAKE_CLAUDE_REFINE_EVALUATOR_MODEL
+    ? st.resumeId
+      ? { verdict: 'pass', summary: 'Confirmed after rework' }
+      : { verdict: 'revise', summary: 'Needs polish', feedback: 'Polish the answer' }
+    : null;
+
 const summary =
   `Status: DONE\nclaude_model=${st.model} effort=${st.effort} perm_mode=${st.permMode} ` +
   `skip_perms=${st.skipPerms} restricted=${st.restricted} ` +
   `disallowed=${st.disallowedTools || 'none'} ` +
-  `resumed=${Boolean(st.resumeId)} session=${sessionId}\nprompt_echo=${prompt}`;
+  `tools=${st.tools === '' ? 'none' : st.tools} ` +
+  `mcp=${st.strictMcp ? 'disabled' : 'enabled'} ` +
+  `resumed=${Boolean(st.resumeId)} session=${sessionId}\nprompt_echo=${prompt}` +
+  (evalVerdict ? `\n<cospan-json>${JSON.stringify(evalVerdict)}</cospan-json>` : '');
 
 if (st.format === 'json') {
   if (delayMs > 0) await sleep(delayMs);
@@ -138,28 +157,30 @@ if (st.format === 'json') {
 process.stdout.write(
   JSON.stringify({ type: 'system', subtype: 'init', session_id: sessionId, model: st.model }) + '\n'
 );
-process.stdout.write(
-  JSON.stringify({
-    type: 'assistant',
-    session_id: sessionId,
-    message: {
-      content: [
-        { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'README.md' } },
-      ],
-    },
-  }) + '\n'
-);
-process.stdout.write(
-  JSON.stringify({
-    type: 'user',
-    session_id: sessionId,
-    message: {
-      content: [
-        { type: 'tool_result', tool_use_id: 'toolu_1', content: '# temp repo', is_error: false },
-      ],
-    },
-  }) + '\n'
-);
+if (st.tools !== '') {
+  process.stdout.write(
+    JSON.stringify({
+      type: 'assistant',
+      session_id: sessionId,
+      message: {
+        content: [
+          { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'README.md' } },
+        ],
+      },
+    }) + '\n'
+  );
+  process.stdout.write(
+    JSON.stringify({
+      type: 'user',
+      session_id: sessionId,
+      message: {
+        content: [
+          { type: 'tool_result', tool_use_id: 'toolu_1', content: '# temp repo', is_error: false },
+        ],
+      },
+    }) + '\n'
+  );
+}
 
 if (delayMs > 0) await sleep(delayMs);
 

@@ -9,6 +9,8 @@ import {
 } from './contract.mjs';
 import {
   findJob,
+  jobAccessFields,
+  jobAccessLabel,
   liveJobOutcome,
   liveJobStatus,
   PID_REUSED_ERROR,
@@ -160,7 +162,7 @@ export function diagnosticPacket(job) {
   return {
     job_id: job.id,
     target: job.target,
-    readonly: Boolean(job.readonly),
+    ...jobAccessFields(job),
     cwd: job.cwd || process.cwd(),
     status: liveJobStatus(job),
     ...(job.reason ? { reason: job.reason } : {}),
@@ -196,7 +198,7 @@ export function readObservation(job) {
     ...snapshot,
     job_id: job.id,
     target: job.target,
-    readonly: Boolean(job.readonly),
+    ...jobAccessFields(job),
     status: liveJobStatus(job),
     started_at: job.started_at,
     observed_at: new Date().toISOString(),
@@ -257,7 +259,7 @@ export function readTerminalObservation(job, status) {
   const snapshot = {
     job_id: job.id,
     target: job.target,
-    readonly: Boolean(job.readonly),
+    ...jobAccessFields(job),
     status,
     started_at: job.started_at,
     finished_at: finishedAt,
@@ -280,7 +282,7 @@ export function readTerminalObservation(job, status) {
 }
 
 function writeStoredJobDeliverable(job, status, body) {
-  const accessLabel = job.readonly ? 'readonly' : 'writable';
+  const accessLabel = jobAccessLabel(job);
   let resumeCmd = null;
   try {
     resumeCmd = getDriver(job.target).humanResumeCommand?.(job.conversation_id, job.id) || null;
