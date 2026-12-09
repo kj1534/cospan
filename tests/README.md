@@ -20,7 +20,7 @@ Keep `tests/` root limited to `run.mjs` and this README. Append new regression c
 
 | Directory        | Owns                                                                                                                                     |
 | :--------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/drivers/` | Target harness drivers (`agy`, `codex`, `claude`, `dsh`, `grok`), flag mapping, error propagation, model/effort resolution               |
+| `tests/drivers/` | Target harness drivers (`agy`, `codex`, `claude`, `dsh`, `grok`, `pi`), flag mapping, error propagation, model/effort resolution         |
 | `tests/flow/`    | Programmable `.mjs` workflows (`cospan/flow` primitives `agent`/`synthesize`/`orchestrate`/`refine`, loader, git-delta, trace, MCP/CLI)  |
 | `tests/hosts/`   | Host bundles & sidebars (`dsh/index.mjs`, `dsh/client.js`, Antigravity sidecar, `cospan-board.js` polling, installer, MCP, version sync) |
 | `tests/runtime/` | CLI commands, detached workers, job store, `wait` / `observe` / `cancel`, `repo-family`, `state-lock`                                    |
@@ -30,11 +30,11 @@ Keep `tests/` root limited to `run.mjs` and this README. Append new regression c
 
 Reuse existing helpers and fakes before writing new harnesses:
 
-- [`tests/helpers/paths.mjs`](helpers/paths.mjs): canonical `ROOT_DIR`, `SRC_DIR`, `TESTS_DIR`, `COSPAN_BIN`, `MCP_SERVER`, and `FAKE_FILES` (`agy`, `codex`, `claude`, `dsh`, `grok`).
+- [`tests/helpers/paths.mjs`](helpers/paths.mjs): canonical `ROOT_DIR`, `SRC_DIR`, `TESTS_DIR`, `COSPAN_BIN`, `MCP_SERVER`, and `FAKE_FILES` (`agy`, `codex`, `claude`, `dsh`, `grok`, `pi`).
 - [`tests/helpers/flow.mjs`](helpers/flow.mjs): `BIN`, `FAKE_FLOW_CLI`, `makeTempGitRepo`, and isolated `runFlowCospan` runner for `cospan-flow` tests.
 - [`tests/helpers/sidebar.mjs`](helpers/sidebar.mjs): `withTempWorkspaces`, `withTempWorkspace`, `runCospanInHome`, and `loadDshClientModule` (`window.__ModuleLoader__` + minimal React stub).
 - [`tests/helpers/windows.mjs`](helpers/windows.mjs): `WIN_ONLY`, `rmTree`, `buildChildEnv`, `makeTempGitRepo`, `createCmdShimFixture`, `runCospan`, and `spawnTracked`.
-- [`tests/fakes/`](fakes/): deterministic fake target CLIs (`fake-{agy,codex,claude,dsh,grok}.mjs` and `fake-flow-cli.mjs`) mirroring real upstream flag/NDJSON contracts.
+- [`tests/fakes/`](fakes/): deterministic fake target CLIs (`fake-{agy,codex,claude,dsh,grok,pi}.mjs` and `fake-flow-cli.mjs`) mirroring real upstream flag/NDJSON contracts.
 
 ## 4. Verification Tiers, Cost & Blind Spots
 
@@ -42,17 +42,17 @@ For sidebar UI PRs, start the live smoke check with `npm run preview:ui -- --fix
 
 The preview simulates `--vscode-font-size`. Antigravity 2.40.0 omits font size from the sidecar’s `theme-change` payload even at 16px, so expect Auto to stay at 100% and use the manual control to test 125%. In DSH, change the content font from 14px to 16px and check that Auto follows `--dsh-content-font-size` on `body` from 108% to 125% without remounting.
 
-| Check                                             | Cost / Isolation                       | Proves                                                                                                      | Known Blind Spots                                                                                 |
-| :------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
-| `npm run lint` & `npm run format:check`           | ~2s, static                            | ESM imports, Prettier, modularity caps (`<= 600` lines, `<= 120` lines/fn, `<= 20` complexity, zero cycles) | No runtime behavior                                                                               |
-| `npm test`                                        | Seconds, 100% offline, 0 tokens        | CLI/MCP contracts, workers, locks, drivers, host sidebars against deterministic fakes                       | Real upstream CLI flags, real Electron/DSH/browser rendering, Windows-only handle locking on Unix |
-| `node bin/cospan.mjs doctor --check`              | Seconds, 0 tokens, local CLIs          | Real installed CLI `--help` flag contracts (`src/runtime/drivers/contract-check.mjs`)                       | Skips CLIs not installed locally; no live model inference                                         |
+| Check                                       | Cost / Isolation                       | Proves                                                                                                        | Known Blind Spots                                                                                 |
+| :------------------------------------------ | :------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------ |
+| `npm run lint` & `npm run format:check`     | ~2s, static                            | ESM imports, Prettier, modularity caps (`<= 600` lines, `<= 120` lines/fn, `<= 20` complexity, zero cycles)   | No runtime behavior                                                                               |
+| `npm test`                                  | Seconds, 100% offline, 0 tokens        | CLI/MCP contracts, workers, locks, drivers, host sidebars against deterministic fakes                         | Real upstream CLI flags, real Electron/DSH/browser rendering, Windows-only handle locking on Unix |
+| `node bin/cospan.mjs doctor --check`        | Seconds, 0 tokens, local CLIs          | Real installed CLI `--help` flag contracts (`src/runtime/drivers/contract-check.mjs`)                         | Skips CLIs not installed locally; no live model inference                                         |
 | `npm run sync:bundles`                      | Seconds, deterministic local codegen   | Regenerates checked-in `dsh/client.js`, `skills/*`, `.codex-plugin/plugin.json`, and `.mcp.json` from sources | Live host loading and registration                                                                |
-| `Tests (Windows)` CI (`windows-latest`)           | Automatic on non-draft PRs & `master`  | `.cmd` shims, `windowsHide`, file-handle release, Windows lock retries                                      | Skipped while PR is Draft; first-time external PRs require one-click maintainer CI approval       |
-| Live smoke (`doctor --ping` / live host UI)       | Opt-in, burns tokens / needs live host | End-to-end upstream CLI or host UI behavior                                                                 | Never run in `npm test`; report observed output separately in the PR body                         |
+| `Tests (Windows)` CI (`windows-latest`)     | Automatic on non-draft PRs & `master`  | `.cmd` shims, `windowsHide`, file-handle release, Windows lock retries                                        | Skipped while PR is Draft; first-time external PRs require one-click maintainer CI approval       |
+| Live smoke (`doctor --ping` / live host UI) | Opt-in, burns tokens / needs live host | End-to-end upstream CLI or host UI behavior                                                                   | Never run in `npm test`; report observed output separately in the PR body                         |
 
 ## 5. Repo-Specific Test Rules
 
-1. **Zero token burn & strict isolation:** Always point `COSPAN_HOME` and `COSPAN_CONFIG_DIR` to a temp directory and override `AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, and `GROK_BIN` with `FAKE_FILES` so tests never touch `~/.cospan/` or call real CLIs.
+1. **Zero token burn & strict isolation:** Always point `COSPAN_HOME` and `COSPAN_CONFIG_DIR` to a temp directory and override `AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, `GROK_BIN`, and `PI_BIN` with `FAKE_FILES` so tests never touch `~/.cospan/` or call real CLIs.
 2. **Temp-directory teardown.** Wait for or cancel background jobs, then call `rmTree(dir)` from [the Windows test helpers](helpers/windows.mjs). It retries transient locks with bounded backoff. On Windows a worker or antivirus scanner can keep a temp directory locked after the job finishes. If retries run out, teardown tolerates `EBUSY`, `EPERM`, or `ENOTEMPTY` only for entries beneath `os.tmpdir()`. Other failures surface normally.
 3. **Mirror real upstream CLI flags:** Inspect the real binary's `--help` output first, update [`src/runtime/drivers/contract-check.mjs`](../src/runtime/drivers/contract-check.mjs), and reflect real flag asymmetries (e.g., `codex exec resume` rejecting `-C`/`-s`) in `tests/fakes/`.

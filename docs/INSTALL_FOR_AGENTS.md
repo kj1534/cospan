@@ -162,12 +162,12 @@ Restart Grok Build afterwards so the bundled `skills/` and `cospan` MCP server l
    ```
 
    This probes installed peer binaries and verifies `--help` CLI flag contracts without spending any model tokens.
-   - Cospan uses the first available CLI in this order: an explicit environment override (`AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, or `GROK_BIN`), an executable explicitly pinned in `~/.cospan/targets.json`, the first match on `PATH`, standard install locations (including supported desktop bundles last), then a path remembered by `cospan install` for hosts with a limited `PATH`. An explicit environment override always wins, even if invalid.
+   - Cospan uses the first available CLI in this order: an explicit environment override (`AGY_BIN`, `CODEX_BIN`, `CLAUDE_BIN`, `DSH_BIN`, `GROK_BIN`, or `PI_BIN`), an executable explicitly pinned in `~/.cospan/targets.json`, the first match on `PATH`, standard install locations (including supported desktop bundles last), then a path remembered by `cospan install` for hosts with a limited `PATH`. An explicit environment override always wins, even if invalid.
    - To pin a CLI, set `binary` to its full path and `"pinned": true` on its entry under `targets`. Install preserves explicit pins and never creates one automatically.
    - Check the path and source shown by `cospan doctor --check` in the affected host. Keep that CLI up to date and verify that its signed-in account and subscription allow the requested model. Cospan does not compare versions across installations or upgrade CLIs.
 
 2. **Optional live smoke test (ask the user before spending model quota):**
-   After restarting the host harness (or invoking `cospan` directly), ask the user if they want to run a quick zero-tool check on a target of their choice:
+   After restarting the host harness (or invoking `cospan` directly), ask the user if they want to run a quick read-only check on a target of their choice:
    - Via skill/MCP: e.g. `/cospan-codex` / `/cospan:codex` / `$cospan:codex` asking `"reply with OK"` (calls `cospan_ask`), or
    - Via CLI: `node "<cospan-root>/bin/cospan.mjs" doctor --ping` (pings every installed target).
 
