@@ -21,6 +21,7 @@ import { rmTree } from '../helpers/windows.mjs';
 
 const {
   agy: FAKE_AGY,
+  codebuddy: FAKE_CODEBUDDY,
   codex: FAKE_CODEX,
   claude: FAKE_CLAUDE,
   dsh: FAKE_DSH,
@@ -85,7 +86,7 @@ function assertVerbatimSkillContract(skillText, targetId) {
 }
 
 function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns, rejectRe) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
+  for (const id of ['agy', 'codebuddy', 'codex', 'claude', 'dsh', 'grok']) {
     const refPath = path.join(skillsRoot, `${prefix}${id}`, 'references', relPath);
     assert.equal(fs.existsSync(refPath), id === ownerId);
   }
@@ -99,12 +100,17 @@ function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns
 
 function assertRenderedCodexSkills(codexPkgRoot) {
   const skillsRoot = path.join(codexPkgRoot, 'skills');
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
+  for (const id of ['agy', 'codebuddy', 'codex', 'claude', 'dsh', 'grok']) {
     assertVerbatimSkillContract(fs.readFileSync(path.join(skillsRoot, id, 'SKILL.md'), 'utf8'), id);
   }
   const agySkill = fs.readFileSync(path.join(skillsRoot, 'agy', 'SKILL.md'), 'utf8');
   assert.match(agySkill, /<skill-dir>\/\.\.\/\.\.\/bin\/cospan\.mjs/);
   assert.match(agySkill, /Batch vs\. separate `cospan_wait`/);
+  const codebuddySkill = fs.readFileSync(path.join(skillsRoot, 'codebuddy', 'SKILL.md'), 'utf8');
+  assert.match(codebuddySkill, /--tools Read,Glob,Grep/);
+  assert.match(codebuddySkill, /--strict-mcp-config/);
+  assert.match(codebuddySkill, /does not create an OS sandbox/);
+  assert.doesNotMatch(codebuddySkill, /deny `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`/);
   assert.match(
     fs.readFileSync(path.join(skillsRoot, 'grok', 'SKILL.md'), 'utf8'),
     /references\/live-search\.md/
@@ -145,6 +151,12 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
   );
   const agyJobsSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-jobs', 'SKILL.md'), 'utf8');
   assert.match(agyJobsSkill, /send --to <target> --wait/);
+  const agyCodebuddySkill = fs.readFileSync(
+    path.join(skillsRoot, 'cospan-codebuddy', 'SKILL.md'),
+    'utf8'
+  );
+  assert.match(agyCodebuddySkill, /--tools Read,Glob,Grep/);
+  assert.match(agyCodebuddySkill, /--strict-mcp-config/);
   assertReferenceExclusive(skillsRoot, 'cospan-', 'draw.md', 'codex', [
     /\$imagegen/,
     /--effort low/,
@@ -161,7 +173,7 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
     liveSearchForbid
   );
   const agyFlow = fs.readFileSync(path.join(skillsRoot, 'cospan-flow', 'SKILL.md'), 'utf8');
-  assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, and `grok`/);
+  assert.match(agyFlow, /Orchestrate `agy`, `codebuddy`, `codex`, `claude`, `dsh`, and `grok`/);
   assert.match(agyFlow, /`grok\//);
   const agyDraw = fs.readFileSync(path.join(skillsRoot, 'cospan-codex/references/draw.md'), 'utf8');
   if (platform === 'win32') {
@@ -241,28 +253,33 @@ async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir
   }
 }
 
+function makeDiscoveredTargets() {
+  const mkTarget = (id, binary, version) => ({
+    id,
+    installed: true,
+    binary,
+    version,
+    phase: 1,
+    driverReady: true,
+  });
+  return {
+    agy: mkTarget('agy', FAKE_AGY, '1.5.5-fake'),
+    codebuddy: mkTarget('codebuddy', FAKE_CODEBUDDY, '2.185.0-fake'),
+    codex: mkTarget('codex', FAKE_CODEX, '0.167.2-fake'),
+    claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
+    dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
+    grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
+  };
+}
+
 test('host installer mounts all detected targets and adheres to host schemas', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-install-'));
   try {
-    const mkTarget = (id, binary, version) => ({
-      id,
-      installed: true,
-      binary,
-      version,
-      phase: 1,
-      driverReady: true,
-    });
-    const discovered = {
-      agy: mkTarget('agy', FAKE_AGY, '1.5.5-fake'),
-      codex: mkTarget('codex', FAKE_CODEX, '0.167.2-fake'),
-      claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
-      dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
-      grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
-    };
+    const discovered = makeDiscoveredTargets();
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
-    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok'];
+    const targets = ['agy', 'codebuddy', 'codex', 'claude', 'dsh', 'grok'];
     assert.deepEqual(agyRes.skills, [
       ...targets.map((t) => `cospan-${t}`),
       'cospan-flow',
@@ -455,6 +472,12 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     const flowTool = list.result.tools.find((t) => t.name === 'cospan_flow');
     assert.ok(flowTool);
     assert.match(flowTool.description, /\.cospan\/flows\/<name>\/flow\.mjs/);
+
+    const restrictedDesc = sendTool.inputSchema.properties.restricted.description;
+    assert.match(restrictedDesc, /--permission-mode/);
+    assert.match(restrictedDesc, /codebuddy/);
+    assert.match(restrictedDesc, /not an OS sandbox/);
+    assert.doesNotMatch(restrictedDesc, /^Set true to opt into OS sandboxing;/);
 
     const sendCall = await rpc('tools/call', {
       name: 'cospan_send',

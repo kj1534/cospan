@@ -1,7 +1,7 @@
 {
   "name": "cospan",
   "version": "0.2.2",
-  "description": "Cross-harness coding agent orchestration CLI, plugin, and MCP server — connect Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build via async delegation and programmable workflows (cospan-flow).",
+  "description": "Cross-harness coding agent orchestration CLI, plugin, and MCP server — connect Antigravity, Codex, Claude Code, DeepSeek Harness, Grok Build, and CodeBuddy via async delegation and programmable workflows (cospan-flow).",
   "type": "module",
   "exports": {
     ".": "./src/cli.mjs",
@@ -39,6 +39,7 @@
     "claude-code",
     "codex",
     "antigravity",
+    "codebuddy",
     "deepseek-harness",
     "grok",
     "grok-build",

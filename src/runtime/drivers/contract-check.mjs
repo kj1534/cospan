@@ -23,6 +23,25 @@ export const CLI_CONTRACT_SPECS = {
       ],
     },
   ],
+  codebuddy: [
+    {
+      args: ['--help'],
+      requiredFlags: [
+        '--print',
+        '--output-format',
+        '--add-dir',
+        '--resume',
+        '--model',
+        '--effort',
+        '--permission-mode',
+        '--dangerously-skip-permissions',
+        '--disallowedTools',
+        '--tools',
+        '--strict-mcp-config',
+        '--no-session-persistence',
+      ],
+    },
+  ],
   codex: [
     {
       args: ['exec', '--help'],

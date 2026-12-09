@@ -44,10 +44,10 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ### 统一任务侧边栏（`agy` 和 `dsh`）
 
-装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 Cospan 侧边栏——用极简的 **`本会话 | 全部`** 双 Tab 视角（跨仓库追踪本会话任务、置顶单根/多根工作区、按仓库懒加载折叠历史并自动归并 Git worktree）总览五家后台进度，点进 `cospan-flow` 查看阶段拓扑与 `refine` 迭代轮次、看问答详情并按需清理历史记录（[安装方式 ↓](#安装)）：
+装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 Cospan 侧边栏——用极简的 **`本会话 | 全部`** 双 Tab 视角（跨仓库追踪本会话任务、置顶单根/多根工作区、按仓库懒加载折叠历史并自动归并 Git worktree）总览六家后台进度，点进 `cospan-flow` 查看阶段拓扑与 `refine` 迭代轮次、看问答详情并按需清理历史记录（[安装方式 ↓](#安装)）：
 
 <p align="center">
-  <img src="assets/sidebar-extension.png" width="780" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图：左侧为五家任务的统一列表，右侧为 cospan-flow 实时阶段拓扑与 refine 轮次详情页">
+  <img src="assets/sidebar-extension.png" width="780" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图：左侧为六家任务的统一列表，右侧为 cospan-flow 实时阶段拓扑与 refine 轮次详情页">
 </p>
 
 ### 跨工具配合的几个常见场景
@@ -156,7 +156,7 @@ export default async ({ prompt: taskPrompt }) => {
 
 ## 安装
 
-需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codex`、`dsh`、`grok` 装了哪几个就能连哪几个）。
+需要 **Node.js `>= 20.6`** 以及你想调用的命令行工具（`agy`、`claude`、`codebuddy`、`codex`、`dsh`、`grok` 装了哪几个就能连哪几个）。
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **推荐方式：直接让 AI 帮你安装**。把下面这段话发给你正在用的任意 Coding Agent，它会自动识别你的系统与客户端完成安装并做体检：
@@ -218,7 +218,7 @@ grok plugin install cospan@cospan --trust
 - **DeepSeek Harness (`dsh`)**：`dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'`
 - **Grok Build (`grok`)**：`grok plugin update cospan`
 
-Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查五家 CLI（`agy`、`codex`、`claude`、`dsh`、`grok`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
+Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端才能生效。随时可以跑 `node <cospan路径>/bin/cospan.mjs doctor --check`（不消耗任何模型额度）检查六家 CLI（`agy`、`codebuddy`、`codex`、`claude`、`dsh`、`grok`）路径和参数是否正常；Windows 写法和缓存强制刷新细节见 [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md)。
 
 </details>
 
@@ -227,6 +227,7 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 | 客户端                       | 模型家族                 | 调用前缀    | 内置模型简写                                                   |
 | ---------------------------- | ------------------------ | ----------- | -------------------------------------------------------------- |
 | **Antigravity** (`agy`)      | Google · Gemini & Claude | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
+| **CodeBuddy** (`codebuddy`)  | 腾讯 · 多提供商          | `$cospan:*` | `inherit`（沿用 CodeBuddy CLI 自身设置）                       |
 | **Codex** (`codex`)          | OpenAI · GPT             | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
 | **Claude Code** (`claude`)   | Anthropic · Claude       | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
 | **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
@@ -246,7 +247,7 @@ _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻
 
 | 方案类别                   | 代表项目                                     | 与 Cospan 的核心区别                                                                                                                                                          |
 | :------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。Cospan 支持**五端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
+| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。Cospan 支持**六端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
 | **中心化多端工作台**       | T3 Code、Orca、Multica、AgentsRoom           | 提供独立的桌面 IDE 或任务看板，由人类在新界面里切分支和建会话。Cospan 是**去中心化插件与 CLI**：留在你原本的主力客户端里，由当前主 Agent 按需在后台自主派活。                 |
 | **API 反代与模型路由**     | `claude-code-router`、`9router`、CLIProxyAPI | 在同一个外壳里替换底层模型 API，容易损失原生工具链调教与独占能力。Cospan 直接本地调用官方原生无头 CLI，始终保留完整的 **`Model × Harness`**（如 Codex Terra 浏览器控制）。    |
 | **手动 Git Worktree 切换** | Shell 脚本、多终端窗口手动复制               | 需要人工来回传话、盯进度与搬运 Diff。Cospan 自动处理非阻塞派发（`send`/`wait`）、限长 `<= 8 KiB` 进度查看（`observe`）以及多阶段闭环（`synthesize`/`orchestrate`/`refine`）。 |
@@ -259,7 +260,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### Claude Code 和 Codex 可以互相调用吗？
 
-可以。Cospan 支持 **Antigravity (`agy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)** 与 **Grok Build (`grok`)** 五端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
+可以。Cospan 支持 **Antigravity (`agy`)**、**CodeBuddy (`codebuddy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)** 与 **Grok Build (`grok`)** 六端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
 
 ### 怎么把 Claude Code、Codex、Antigravity 串成一个工作流？
 

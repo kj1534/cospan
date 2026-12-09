@@ -2,11 +2,19 @@ import { formatTextOutcome, runCliAsync, validateToolCwd } from './exec.mjs';
 import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
 
 // Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
-const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok'];
-const EFFORT_ENUM = ['low', 'medium', 'high', 'xhigh', 'max'];
+const TARGET_ENUM = ['agy', 'codebuddy', 'codex', 'claude', 'dsh', 'grok'];
+const EFFORT_ENUM = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
+};
+const RESTRICTED_PROP = {
+  type: 'boolean',
+  description:
+    'Set true to opt into target-specific restriction: OS sandbox on codex/dsh, ' +
+    'sandbox/restricted mode on agy/claude/grok, and `--permission-mode` approval restriction ' +
+    'on codebuddy (not an OS sandbox). ' +
+    'false/omitted uses cospan config default ("unrestricted").',
 };
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
@@ -15,14 +23,18 @@ const MODEL_PARAM_DESC =
   'effective defaults; never guess version numbers or append effort suffixes.';
 const EFFORT_PARAM_DESC =
   'Optional reasoning effort override. Pass separately instead of appending ' +
-  'effort suffixes (such as -medium) to model.';
+  'effort suffixes (such as -medium) to model. Supported levels vary by target `to`: ' +
+  '`low`/`medium`/`high` are common; `xhigh` depends on the target; `minimal` is ' +
+  '`codex`/`codebuddy` only; `max` is `claude`/`dsh`/`grok`/`codebuddy` only. ' +
+  'Unsupported levels are rejected or mapped by the target driver.';
 
 export const TOOLS = [
   {
     name: 'cospan_send',
     description:
       'Launch an asynchronous background delegation job to an external headless harness ' +
-      '(`agy`, `codex`, `claude`, `dsh`, or `grok`). Returns immediately with `job_id`; ' +
+      '(`agy`, `codebuddy`, `codex`, `claude`, `dsh`, or `grok`). Returns immediately ' +
+      'with `job_id`; ' +
       'call `cospan_wait` next to collect its output.',
     inputSchema: {
       type: 'object',
@@ -36,12 +48,7 @@ export const TOOLS = [
             'Set true for read-only inspection/review/research; ' +
             'false (default) allows workspace edits.',
         },
-        restricted: {
-          type: 'boolean',
-          description:
-            'Set true to opt into OS sandboxing; ' +
-            'false/omitted uses cospan config default ("unrestricted").',
-        },
+        restricted: RESTRICTED_PROP,
         raw: {
           type: 'boolean',
           description: 'Set true to skip the cospan protocol envelope and send raw prompt text.',
@@ -127,7 +134,10 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing on the continued turn.',
+          description:
+            'Optional override to opt into target-specific restriction on the continued turn ' +
+            '(OS sandbox on codex/dsh; sandbox/restricted mode on agy/claude/grok; ' +
+            '`--permission-mode` approval restriction on codebuddy).',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -176,7 +186,7 @@ export const TOOLS = [
     name: 'cospan_ask',
     description:
       'Run a fast, synchronous, read-only foreground Q&A check against ' +
-      '`agy`, `codex`, `claude`, `dsh`, or `grok`.',
+      '`agy`, `codebuddy`, `codex`, `claude`, `dsh`, or `grok`.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -185,7 +195,10 @@ export const TOOLS = [
         prompt: { type: 'string', description: 'Short question to ask.' },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing.',
+          description:
+            'Optional override to opt into target-specific restriction (OS sandbox on ' +
+            'codex/dsh; sandbox/restricted mode on agy/claude/grok; `--permission-mode` ' +
+            'approval restriction on codebuddy).',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },

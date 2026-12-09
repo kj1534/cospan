@@ -35,7 +35,7 @@ These rules are enforced by ESLint ([`eslint.config.mjs`](eslint.config.mjs)) an
 2. **Thin Entrypoints & Modularity Gates:** Keep `src/cli.mjs` and `src/mcp/cospan-mcp.mjs` to dispatch/re-exports only. Every `.mjs` file must stay `<= 600` effective lines, functions `<= 120` lines, max nesting `<= 4`, cyclomatic complexity `<= 20`, line width `<= 100`, with zero circular imports (`import-x/no-cycle`).
 3. **Contract Stability:** Preserve existing CLI flags, job exit codes (`0` done / `2` running / `3` error / `4` canceled / `5` attention), `<= 8 KiB` bounded `observe` JSON, out-of-tree `~/.cospan/trajectories/` state storage, public exports (`durationToMs`, `repoRoot`, `workspaceStateDir`, `parseCliArgs`, `JOB_EXIT_CODES`, `main`, and `cospan/flow` exports `agent`, `synthesize`, `orchestrate`, `refine`), and stdio MCP behavior.
 4. **Cross-Platform Process Safety:** Every `spawn` / `spawnSync` call in `src/**/*.mjs` must pass `windowsHide: true` (asserted in [`tests/windows/process.test.mjs`](tests/windows/process.test.mjs)). Route external binary launches through `buildSpawnCommand()` in `src/runtime/targets/registry.mjs` so `.cmd` / `.bat` shims unwrap safely on Windows, and keep parsers CRLF-safe.
-5. **Verbatim Model Shortcut Contract:** Host skill templates (`agy`, `codex`, `claude`, `dsh`, `grok`) must list shortcuts verbatim and never hardcode ephemeral full model version strings that go stale—let `src/runtime/targets/config.mjs` and driver resolvers map shortcuts deterministically at runtime.
+5. **Verbatim Model Shortcut Contract:** Host skill templates (`agy`, `codebuddy`, `codex`, `claude`, `dsh`, `grok`) must list shortcuts verbatim and never hardcode ephemeral full model version strings that go stale—let `src/runtime/targets/config.mjs` and driver resolvers map shortcuts deterministically at runtime.
 6. **Delta-Only Skill References:** Progressive-disclosure files under `skills/<target>/references/*.md` (and their template renderers) should document only target-specific capabilities, flags, and boundaries not already covered by `SKILL.md`. Keep them host-agnostic by default; split by host (`agy` / `mcp` / `win32`) only when dispatch mechanics genuinely diverge from `SKILL.md` (e.g., `$imagegen` writable output paths in `draw.md`).
 
 ---
@@ -56,7 +56,7 @@ Run the **Base Gate** on every PR, plus every row that matches the files you mod
 
 ### Offline Fake vs. Live CLI Testing Policy
 
-Never burn paid tokens in `npm test`. See [`tests/README.md`](tests/README.md) for the canonical rules on test placement, reusable helpers/fakes (`tests/helpers/`, `tests/fakes/fake-{agy,codex,claude,dsh,grok}.mjs`), `AGY_BIN` / `CODEX_BIN` / `CLAUDE_BIN` / `DSH_BIN` / `GROK_BIN` overrides, Windows temp-dir teardown safety, upstream `--help` mirroring, and opt-in live smoke reporting.
+Never burn paid tokens in `npm test`. See [`tests/README.md`](tests/README.md) for the canonical rules on test placement, reusable helpers/fakes (`tests/helpers/`, `tests/fakes/fake-{agy,codebuddy,codex,claude,dsh,grok}.mjs`), `AGY_BIN` / `CODEBUDDY_BIN` / `CODEX_BIN` / `CLAUDE_BIN` / `DSH_BIN` / `GROK_BIN` overrides, Windows temp-dir teardown safety, upstream `--help` mirroring, and opt-in live smoke reporting.
 
 ---
 

@@ -34,6 +34,18 @@ const TARGET_DOCS = {
       'Delegate repository-wide research, multimodal/large-context analysis, code review, ' +
       'or implementation tasks to Google Antigravity CLI.',
   },
+  codebuddy: {
+    title: 'CodeBuddy (`codebuddy`)',
+    defaultNote: 'defaults to `inherit` to use CodeBuddy CLI model settings',
+    effortsNote: 'supported `--effort`: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`',
+    strengths: 'Delegate headless tasks to CodeBuddy CLI.',
+    permissionBoundary: 'CodeBuddy tool permission modes',
+    permissionsNote:
+      '`restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. ' +
+      'Read-only runs and `ask` pass `--tools Read,Glob,Grep` plus `--strict-mcp-config`, ' +
+      'so file-mutating tools and configured MCP servers stay unavailable. ' +
+      'This does not create an OS sandbox.',
+  },
   claude: {
     title: 'Anthropic Claude Code (`claude`)',
     defaultNote:
@@ -115,11 +127,19 @@ function formatTargetModelShortcuts(targetId) {
   return (TARGET_MODEL_SHORTCUTS[targetId] || []).map((s) => `\`${s}\``).join(', ');
 }
 
+function formatShortcutsNote(targetId) {
+  const shortcuts = formatTargetModelShortcuts(targetId);
+  return shortcuts ? ` Model shortcuts include ${shortcuts}.` : '';
+}
+
 function formatModelsContractNote(targetId, doc) {
   const shortcuts = formatTargetModelShortcuts(targetId);
+  const modelClause = shortcuts
+    ? `pass user model shortcuts **verbatim** to \`model\` / \`--model\` (${shortcuts}), ` +
+      `pass explicit full model IDs `
+    : `pass explicit full model IDs `;
   return (
-    `**Models & effort (verbatim shortcut contract)**: pass user model shortcuts ` +
-    `**verbatim** to \`model\` / \`--model\` (${shortcuts}), pass explicit full model IDs ` +
+    `**Models & effort (verbatim shortcut contract)**: ${modelClause}` +
     `or \`<provider>/<model>\` verbatim when specified, or omit \`model\` / \`--model\` ` +
     `when unspecified so \`cospan\` uses effective target defaults (${doc.defaultNote}). ` +
     `**Never guess or expand version numbers (such as \`gpt-6.0-*\`) or append effort ` +
@@ -189,6 +209,16 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
   const launchTitle = useInlineWait
     ? 'Managed delegation (`send --wait`, default for any real task or tool-using work)'
     : 'Background session (`send`, default for any real task or tool-using work)';
+  const permissionsNote =
+    targetId === 'codebuddy'
+      ? `Runs \`unrestricted\` by default so cross-directory reads, builds, and tool ` +
+        `caches never stall on CLI permission prompts. Pass \`--restricted\` (or set ` +
+        `\`"permissions": "restricted"\` in \`config.json\`) only when opting into ` +
+        `${doc.permissionBoundary} is explicitly desired. ${doc.permissionsNote}`
+      : `Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
+        `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
+        `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is ` +
+        `explicitly desired.`;
   return (
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
@@ -196,10 +226,7 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `  ${cmd} send --to ${targetId}${waitFlag} [--readonly] [--restricted] [--raw] \\\n` +
     `    [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] --prompt "<task>"\n` +
     `  \`\`\`\n` +
-    `  - **Permissions**: Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
-    `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
-    `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is explicitly ` +
-    `desired.\n` +
+    `  - **Permissions**: ${permissionsNote}\n` +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
@@ -230,7 +257,7 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = proce
       : '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan. ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths}${formatShortcutsNote(targetId)}${selfNote}`;
   const extraSection = renderAgyTargetExtraSection(targetId);
   const continueNote = useInlineWait
     ? `(Run with \`WaitMsBeforeAsync: 500\` and end your turn; send only the delta instruction ` +
@@ -319,8 +346,8 @@ export function renderAgySidecarManifest({ sidecarServerPath = SIDECAR_SERVER_PA
     restart_policy: 'always',
     display_name: 'Cospan',
     description:
-      'Live workspace delegation board for Cospan tasks across Antigravity, Codex, ' +
-      'Claude Code, DeepSeek Harness, and Grok Build.',
+      'Live workspace delegation board for Cospan tasks across Antigravity, CodeBuddy, ' +
+      'Codex, Claude Code, DeepSeek Harness, and Grok Build.',
     has_web_ui: true,
     agent_permissions: {
       allows_user_interactions: false,
@@ -356,8 +383,10 @@ function renderCodexMcpDetails(targetId, doc) {
     `   - \`prompt\`: your task instructions\n` +
     `   - \`readonly\`: \`true\` for read-only inspection/review, \`false\` (default) when file ` +
     `edits are allowed\n` +
-    `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing (defaults to ` +
-    `\`unrestricted\`)\n` +
+    `   - \`restricted\` *(optional)*: \`true\` to opt into ` +
+    `${
+      targetId === 'codebuddy' ? doc.permissionBoundary : 'strict OS sandboxing'
+    } (defaults to \`unrestricted\`)\n` +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
     `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
@@ -399,7 +428,7 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
       : '';
   const desc =
     `Point-to-point headless delegation to ${doc.title} via cospan ($cospan:${targetId}). ` +
-    `${doc.strengths} Model shortcuts include ${formatTargetModelShortcuts(targetId)}.${selfNote}`;
+    `${doc.strengths}${formatShortcutsNote(targetId)}${selfNote}`;
   const extraSection = renderCodexTargetExtraSection(targetId);
   return (
     `---\nname: ${targetId}\ndescription: ${desc}\n---\n\n` +
@@ -407,8 +436,13 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `\`$cospan:${targetId}\` is a **persona-free** point-to-point delegation primitive. State ` +
     `the concrete task directly in \`prompt\`, and select \`readonly: true\` ` +
     `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
-    `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts into ` +
-    `OS sandboxing.\n\n` +
+    `Runs \`unrestricted\` by default unless \`restricted: true\` or ` +
+    (targetId === 'codebuddy'
+      ? `\`config.json\` opts into ${doc.permissionBoundary}. ${doc.permissionsNote}`
+      : `\`config.json\` opts into OS sandboxing.${
+          doc.permissionsNote ? ` ${doc.permissionsNote}` : ''
+        }`) +
+    '\n\n' +
     renderCodexMcpDetails(targetId, doc) +
     `4. **Result Handling & Evidence Boundaries:**\n` +
     `   - Preserve ${targetId}'s \`file:line\` citations, observed facts vs inferences, ` +
