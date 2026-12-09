@@ -3,7 +3,7 @@
   "name": "cospan",
   "displayName": "Cospan",
   "version": "0.2.5",
-  "description": "Unified orchestration across coding agents — connect Antigravity (agy), OpenAI Codex, Claude Code, DeepSeek Harness (dsh), and Grok Build (grok) via async delegation and programmable cross-harness workflows (cospan-flow).",
+  "description": "Unified orchestration across coding agents — connect Antigravity (agy), OpenAI Codex, Claude Code, DeepSeek Harness (dsh), Grok Build (grok), and Pi Coding Agent (pi) via async delegation and programmable cross-harness workflows (cospan-flow).",
   "logo": "assets/icon.svg",
   "author": "Keli Wen",
   "repository": "https://github.com/keli-wen/cospan",

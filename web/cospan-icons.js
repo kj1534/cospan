@@ -204,6 +204,10 @@
       '<rect x="8" y="14" width="6" height="1"/><rect x="3" y="15" width="2" height="1"/>' +
       '<rect x="8" y="15" width="4" height="1"/><rect x="3" y="16" width="1" height="1"/>' +
       '</g></svg>',
+    pi:
+      '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" ' +
+      'aria-hidden="true">' +
+      '<path fill="#8B5CF6" d="M3 4h10v2H3zM5 6h2v6H5zM9 6h2v4h2v2H9z"/></svg>',
     flow:
       '<svg width="16" height="16" viewBox="0 0 20 20" shape-rendering="crispEdges" ' +
       'aria-hidden="true">' +

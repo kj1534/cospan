@@ -101,6 +101,21 @@ export const CLI_CONTRACT_SPECS = {
       ],
     },
   ],
+  pi: [
+    {
+      args: ['--help'],
+      requiredFlags: [
+        '--mode',
+        '--print',
+        '--session',
+        '--no-session',
+        '--model',
+        '--thinking',
+        '--tools',
+        '--no-mcp',
+      ],
+    },
+  ],
 };
 
 function formatProbeFailure(r) {
@@ -115,6 +130,7 @@ function runHelpProbe(binary, probeArgs) {
   const r = spawnSync(spawnCmd.cmd, spawnCmd.args, {
     encoding: 'utf8',
     timeout: 5000,
+    stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
     windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
   });
