@@ -543,3 +543,114 @@ test('codex stream bounds recovered_stream_errors so terminal observe keeps coll
   assert.ok(bytes(obs) <= 8192);
   assert.equal(obs.collection?.command, 'cospan result codex-123');
 });
+
+// Shared fixture: an early WebSocket 403 as Codex reports it around an HTTPS transport fallback.
+const WS403_REPLY = 'Status: DONE\nReply delivered after the WebSocket 403.';
+const ws403Reconnect =
+  'Reconnecting... 1/5 (stream disconnected before completion: ' +
+  'WebSocket protocol error: Handshake status 403 Forbidden)';
+const ws403Fallback =
+  'WebSocket connection failed (403 Forbidden); falling back to HTTPS transport';
+const ws403TurnFailed = 'stream disconnected before completion: Handshake status 403 Forbidden';
+// Top-level `error` events and an `error` item (real Codex reports the fallback both ways).
+const ws403Events = (trailing) =>
+  [
+    { type: 'thread.started', thread_id: 'thr-ws-403' },
+    { type: 'error', message: ws403Reconnect },
+    { type: 'item.completed', item: { id: 'item_1', type: 'error', message: ws403Fallback } },
+    { type: 'error', message: ws403Fallback },
+    {
+      type: 'item.completed',
+      item: { id: 'msg1', type: 'agent_message', text: WS403_REPLY },
+    },
+  ].concat(trailing);
+const ws403Completed = [
+  { type: 'turn.completed', usage: { input_tokens: 100, output_tokens: 20 } },
+];
+const ws403Failed = [{ type: 'turn.failed', error: { message: ws403TurnFailed } }];
+
+// Runs one event sequence through the stream session and the foreground parser.
+function runWs403(events, exitCode) {
+  const session = codexDriver.createStreamSession();
+  for (const event of events) session.acceptEvent(event);
+  const stream = session.finalize(exitCode);
+  let foreground;
+  try {
+    foreground = codexDriver.parseForegroundOutput({
+      exitCode,
+      stderr: '',
+      stdout: events.map((event) => JSON.stringify(event)).join('\n'),
+    });
+  } catch (err) {
+    foreground = { threw: err };
+  }
+  return { stream, foreground, foregroundFailed: stream.payload === null };
+}
+
+test('codex stream keeps the HTTPS-fallback reply after an early WebSocket 403', () => {
+  const { stream, foreground } = runWs403(ws403Events(ws403Completed), 0);
+
+  assert.equal(stream.ok, true);
+  assert.equal(stream.reason, null);
+  assert.equal(stream.streamFailure, null);
+  assert.equal(stream.payload.response, WS403_REPLY);
+  assert.equal(stream.payload.conversation_id, 'thr-ws-403');
+  assert.deepEqual(stream.payload.usage, { input_tokens: 100, output_tokens: 20 });
+  assert.equal(stream.native.stream_error, undefined);
+  assert.deepEqual(stream.native.recovered_stream_errors, [ws403Reconnect, ws403Fallback]);
+  // Finalize must remain idempotent across repeated calls.
+  assert.deepEqual(
+    (() => {
+      const s = codexDriver.createStreamSession();
+      for (const event of ws403Events(ws403Completed)) s.acceptEvent(event);
+      s.finalize(0);
+      return s.finalize(0);
+    })(),
+    stream
+  );
+
+  assert.equal(foreground.response, WS403_REPLY);
+  assert.equal(foreground.conversationId, 'thr-ws-403');
+  assert.equal(foreground.native.stream_error, undefined);
+  assert.deepEqual(foreground.native.recovered_stream_errors, [ws403Reconnect, ws403Fallback]);
+});
+
+test('codex stream still fails when a WebSocket 403 is never recovered', () => {
+  // Non-zero exit after the WS 403, even though the turn completed: the last diagnostic wins.
+  const badExit = runWs403(ws403Events(ws403Completed), 1);
+  assert.equal(badExit.foregroundFailed, true);
+  assert.equal(badExit.stream.ok, false);
+  assert.equal(badExit.stream.reason, 'target_error');
+  assert.equal(badExit.stream.payload, null);
+  assert.equal(badExit.stream.streamFailure, ws403Fallback);
+  assert.equal(badExit.stream.native.stream_error, ws403Fallback);
+  assert.equal(badExit.stream.native.recovered_stream_errors, undefined);
+  assert.equal(badExit.foreground.threw.message, ws403Fallback);
+  assert.equal(badExit.foreground.threw.native.stream_error, ws403Fallback);
+  assert.equal(badExit.foreground.threw.native.recovered_stream_errors, undefined);
+
+  // turn.failed after the WS 403 (exit 0 and exit 1): the terminal reason wins.
+  for (const exitCode of [0, 1]) {
+    const turnFailed = runWs403(ws403Events(ws403Failed), exitCode);
+    assert.equal(turnFailed.stream.ok, false);
+    assert.equal(turnFailed.stream.reason, 'target_error');
+    assert.equal(turnFailed.stream.payload, null);
+    assert.equal(turnFailed.stream.streamFailure, ws403TurnFailed);
+    assert.equal(turnFailed.stream.native.stream_error, ws403TurnFailed);
+    assert.equal(turnFailed.stream.native.recovered_stream_errors, undefined);
+    assert.equal(turnFailed.foreground.threw.message, ws403TurnFailed);
+    assert.equal(turnFailed.foreground.threw.native.recovered_stream_errors, undefined);
+  }
+
+  // WS 403 with no turn.completed at exit 0, with or without a partial agent message.
+  for (const events of [ws403Events([]).slice(0, 4), ws403Events([])]) {
+    const unrecovered = runWs403(events, 0);
+    assert.equal(unrecovered.stream.ok, false);
+    assert.equal(unrecovered.stream.reason, 'target_error');
+    assert.equal(unrecovered.stream.payload, null);
+    assert.equal(unrecovered.stream.streamFailure, ws403Fallback);
+    assert.equal(unrecovered.stream.native.recovered_stream_errors, undefined);
+    assert.equal(unrecovered.foreground.threw.message, ws403Fallback);
+    assert.equal(unrecovered.foreground.threw.native.recovered_stream_errors, undefined);
+  }
+});
