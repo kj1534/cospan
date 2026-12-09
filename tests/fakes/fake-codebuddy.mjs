@@ -91,13 +91,16 @@ if (
 
 const prompt = state.prompt ?? fs.readFileSync(0, 'utf8');
 const sessionId = state.resume || 'codebuddy-session-777';
+const authFile = process.env.CODEBUDDY_AUTH_FILE_PATH
+  ? ` auth_file=${process.env.CODEBUDDY_AUTH_FILE_PATH}`
+  : '';
 const summary =
   `Status: DONE\ncodebuddy_model=${state.model} effort=${state.effort} ` +
   `perm_mode=${state.permissionMode} skip_perms=${state.skipPerms} ` +
   `disallowed=${state.disallowedTools.join(',') || 'none'} no_persist=${state.noPersist} ` +
   (state.tools === '' ? 'tools=none ' : '') +
   `resumed=${Boolean(state.resume)} session=${sessionId} workspace=${state.workspace} ` +
-  `cwd=${process.cwd()}\nprompt_echo=${prompt}`;
+  `cwd=${process.cwd()}${authFile}\nprompt_echo=${prompt}`;
 const systemEvents = ['init', 'status', 'usage_update'].map((subtype) => ({
   type: 'system',
   subtype,

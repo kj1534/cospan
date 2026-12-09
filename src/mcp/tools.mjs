@@ -8,6 +8,12 @@ const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
 };
+const ACCOUNT_PROP = {
+  type: 'string',
+  description:
+    'Optional account alias configured under `accounts.<target>` (or `"default"` / `"inherit"` ' +
+    'to reset back to the default environment).',
+};
 const NO_TOOLS_PROP = {
   type: 'boolean',
   description:
@@ -42,6 +48,7 @@ export const TOOLS = [
         cwd: CWD_PROP,
         to: { type: 'string', enum: TARGET_ENUM, description: 'Target harness ID.' },
         prompt: { type: 'string', description: 'Task instructions to send to the target harness.' },
+        account: ACCOUNT_PROP,
         readonly: {
           type: 'boolean',
           description:
@@ -139,6 +146,7 @@ export const TOOLS = [
           description: 'Optional target filter when `last: true`.',
         },
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
+        account: ACCOUNT_PROP,
         no_tools: {
           ...NO_TOOLS_PROP,
           description:
@@ -202,6 +210,7 @@ export const TOOLS = [
         cwd: CWD_PROP,
         to: { type: 'string', enum: TARGET_ENUM, description: 'Target harness ID.' },
         prompt: { type: 'string', description: 'Short question to ask.' },
+        account: ACCOUNT_PROP,
         no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
@@ -231,6 +240,9 @@ function appendCommonExecFlags(cliArgs, args) {
   else if (args.restricted === false) cliArgs.push('--unrestricted');
   if (args.model) cliArgs.push('--model', String(args.model));
   if (args.effort) cliArgs.push('--effort', String(args.effort));
+  if (args.account !== undefined && args.account !== null) {
+    cliArgs.push('--account', String(args.account));
+  }
   if (args.timeout) cliArgs.push('--timeout', String(args.timeout));
 }
 

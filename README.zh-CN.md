@@ -10,7 +10,7 @@
   <a href="#cospan-flow"><img src="assets/badges/cospan-flow.svg" height="20" alt="cospan-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a>
 </p>
 
-**跨 Coding Agent 的统一后台协作——让 Claude Code、Codex、Antigravity、DeepSeek Harness 和 Grok Build 互相调用。**
+**跨 Coding Agent 的统一后台协作——让 Antigravity、Codex、Claude Code、DeepSeek Harness、Grok Build、CodeBuddy 和 Pi 互相调用。**
 零运行时依赖的本地 CLI、原生宿主插件与 stdio MCP Server，既能一句话在后台随手派活，也能把高频配合写成可复用的跨客户端工作流（[`cospan-flow`](#cospan-flow)）。
 
 [![Cospan 连接 Antigravity、Codex、Claude Code 与 DeepSeek Harness](assets/design.png)](assets/design.svg)
@@ -44,10 +44,10 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 ### 统一任务侧边栏（`agy` 和 `dsh`）
 
-装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 Cospan 侧边栏——五家的后台任务走到哪一步、点进 `cospan-flow` 查看阶段拓扑与 `refine` 迭代轮次、看问答详情、按需清理历史记录，以及同一个仓库下不同 Git worktree（`wt:*`）的任务都会自动归到一起（[安装方式 ↓](#安装)）：
+装在 **Antigravity (`agy`)** 或 **DeepSeek Harness (`dsh`)** 里时，还会多出一个统一的 Cospan 侧边栏——七家的后台任务走到哪一步、点进 `cospan-flow` 查看阶段拓扑与 `refine` 迭代轮次、看问答详情、按需清理历史记录，以及同一个仓库下不同 Git worktree（`wt:*`）的任务都会自动归到一起（[安装方式 ↓](#安装)）：
 
 <p align="center">
-  <img src="assets/sidebar-extension.png" width="780" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图：左侧为五家任务的统一列表，右侧为 cospan-flow 实时阶段拓扑与 refine 轮次详情页">
+  <img src="assets/sidebar-extension.png" width="780" alt="Antigravity (agy) 与 DeepSeek Harness (dsh) 中的 Cospan 统一侧边栏面板截图：左侧为七家任务的统一列表，右侧为 cospan-flow 实时阶段拓扑与 refine 轮次详情页">
 </p>
 
 ### 跨工具配合的几个常见场景
@@ -93,16 +93,16 @@ https://github.com/user-attachments/assets/43384bfd-ca36-4d6b-9074-84ca5257cc20
 
 各家客户端内置的工作流一般只能调自家模型；`cospan-flow` 不绑定特定宿主或私有 DSL，默认把仓库级工作流写在 `<workspace>/.cospan/flows/<name>/flow.mjs` 随项目进 Git（全局 `~/.cospan/flows/` 仅用于跨仓库的个人通用工具；纯 `.mjs` 零运行时依赖，同目录 `.md` 可直接 `import`），写好后就能从任意客户端发起。`cospan/flow` 提供的四个原语直接对应 [_Building Effective Agents_](https://www.anthropic.com/research/building-effective-agents) 里的几类基础工作流模式：
 
-| 原语                            | 说明                                                                                                                                                                                                                                                                                                   |
-| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`agent(spec, opts)`**         | **Prompt Chaining / Routing / Sectioning**：声明无状态的 `Model × Harness` 单元（支持 `effort`、`readonly`、JSON `schema` 校验重试与 `{ cwd }`）。`.run()` 返回可续接的 `Session`（含 `.continue()`、`.touches()`、`.diff`），直接配合 JS 原生 `await`、`if`、`Promise.all` 串联、分支或并行拆分任务。 |
-| **`synthesize(prompt, opts)`**  | **Parallelization (Voting)**：让多个 `agents` 在 `readonly` 下各自独立分析同一问题、互不锚定，再由 `synthesizer` 汇总共识与取舍。                                                                                                                                                                      |
-| **`orchestrate(prompt, opts)`** | **Orchestrator-Workers**：由 `lead` 在运行时按需拆解复杂任务，从 `workers` 名册动态并发派发 `0..N` 个子任务，执行完返回 `lead` 自身可继续追问的 `Session`。                                                                                                                                            |
-| **`refine(session, opts)`**     | **Evaluator-Optimizer**：由 `evaluator`（独立评审模型或 JS 校验函数）基于轻量 L0 Git 变更清单做审查，未通过时通过 `.continue()` 把修改意见带回原 `session` 迭代修复，直到 `pass` 或遇到真正的 P0 `blocked` 停下。                                                                                      |
+| 原语                            | 说明                                                                                                                                                                                                                                                                                                                         |
+| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`agent(spec, opts)`**         | **Prompt Chaining / Routing / Sectioning**：声明无状态的 `Model × Harness` 单元（支持 `effort`、`readonly`、`noTools`、`account`、JSON `schema` 校验重试与 `{ cwd }`）。`.run()` 返回可续接的 `Session`（含 `.continue()`、`.touches()`、`.diff`），直接配合 JS 原生 `await`、`if`、`Promise.all` 串联、分支或并行拆分任务。 |
+| **`synthesize(prompt, opts)`**  | **Parallelization (Voting)**：让多个 `agents` 在 `readonly` 下各自独立分析同一问题、互不锚定，再由 `synthesizer` 汇总共识与取舍。                                                                                                                                                                                            |
+| **`orchestrate(prompt, opts)`** | **Orchestrator-Workers**：由 `lead` 在运行时按需拆解复杂任务，从 `workers` 名册动态并发派发 `0..N` 个子任务，执行完返回 `lead` 自身可继续追问的 `Session`。                                                                                                                                                                  |
+| **`refine(session, opts)`**     | **Evaluator-Optimizer**：由 `evaluator`（独立评审模型或 JS 校验函数）基于轻量 L0 Git 变更清单做审查，未通过时通过 `.continue()` 把修改意见带回原 `session` 迭代修复，直到 `pass` 或遇到真正的 P0 `blocked` 停下。                                                                                                            |
 
 > `/cospan-flow` _“运行 `ship` 修复重试锁边界问题（#20）。”_
 
-![cospan-flow 动态演示：运行 .cospan/flows/ship/flow.mjs，以 orchestrate() 与 refine() 编排全部 5 个 Harness（Claude、Antigravity、DeepSeek、Grok、Codex），左侧同步展示代码与阶段 Flow Profile，右侧实时呈现 Sidebar Flow 拓扑树](assets/cuj-cospan-flow.svg)
+![cospan-flow 动态演示：运行 .cospan/flows/ship/flow.mjs，以 orchestrate() 与 refine() 编排全部 7 个 Harness（Claude、CodeBuddy、Antigravity、DeepSeek、Grok、Codex、Pi），左侧同步展示代码与阶段 Flow Profile，右侧实时呈现 Sidebar Flow 拓扑树](assets/cuj-cospan-flow.svg)
 
 宿主会在后台独立进程跑完整个流程（也可以直接让 AI 帮你写好工作流脚本），不占主对话上下文，跑完自动附带阶段耗时与瓶颈画像（支持通过 `trace.upsertIn(prBody)` 将 Mermaid 执行图直接写入 PR 描述）。本仓库自用的两条工作流见 [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs)（只读并行审查与精简）和 [`.cospan/flows/dev/flow.mjs`](.cospan/flows/dev/flow.mjs)（基于原生 `refine()` 串联 review → simplify 修复闭环的端到端开发流）。
 
@@ -236,6 +236,26 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 
+## 配置与访问控制
+
+Cospan 按内置默认值 → `~/.cospan/config.json` → `<workspace>/.cospan/config.json` → 显式 `--config` 的顺序合并配置，模型/思考等级默认值与命名账号可以写在同一份文件里：
+
+```json
+{
+  "defaults": { "codex": { "account": "work" } },
+  "accounts": {
+    "codex": {
+      "work": { "codex_home": "/home/me/.codex-work", "env": { "OPENAI_API_KEY": "<api-key>" } }
+    },
+    "codebuddy": { "team": { "auth_file": "/home/me/.codebuddy/team.json" } },
+    "pi": { "lab": { "env": { "PI_PROFILE": "lab" } } }
+  }
+}
+```
+
+- **账号**：`accounts.<target>.<alias>` 条目提供 `env` 覆盖；支持路径隔离的目标还能写 `codex_home`（对应 `CODEX_HOME`）和 `auth_file`（对应 `CODEBUDDY_AUTH_FILE_PATH`）。用 `--account <alias>`（或 MCP / flow 里的 `account`）选择，`continue`/`restart` 默认继承，`--account default` / `--account inherit` 可重置。`cospan config` 输出会把账号路径与 env 值脱敏。
+- **禁用工具**：`--no-tools` / `no_tools: true` 让 `claude`、`codebuddy`、`pi` 完全不调用目标工具，只做纯提示词推理（与 `--readonly` 互斥）；Pi 还会同时禁用 MCP（`--no-tools --no-mcp`）。在 `cospan-flow` 里可直接写 `agent('pi/...', { noTools: true, account: 'lab' })`；`synthesize()` 的分析者与 `refine()` 的评审者会保留 `noTools`，不再静默降级为 `readonly`。
+
 ## 底层机制
 
 下面这张时序图展示了一个跨客户端后台任务的完整生命周期：主 Agent 通过 `send` 将任务交给目标 `Model × Harness` 在后台独立运行，随后通过 `wait`（含多任务批量 `WaitAll`）非阻塞等待结果；需要了解进展时通过 `observe` 按需拉取不超过 `8 KiB` 的活动快照，回收干净的结论与改动摘要，必要时直接用 `continue` 恢复同一段原生会话：
@@ -248,7 +268,7 @@ _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻
 
 | 方案类别                   | 代表项目                                     | 与 Cospan 的核心区别                                                                                                                                                          |
 | :------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。Cospan 支持**五端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
+| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。Cospan 支持**七端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
 | **中心化多端工作台**       | T3 Code、Orca、Multica、AgentsRoom           | 提供独立的桌面 IDE 或任务看板，由人类在新界面里切分支和建会话。Cospan 是**去中心化插件与 CLI**：留在你原本的主力客户端里，由当前主 Agent 按需在后台自主派活。                 |
 | **API 反代与模型路由**     | `claude-code-router`、`9router`、CLIProxyAPI | 在同一个外壳里替换底层模型 API，容易损失原生工具链调教与独占能力。Cospan 直接本地调用官方原生无头 CLI，始终保留完整的 **`Model × Harness`**（如 Codex Terra 浏览器控制）。    |
 | **手动 Git Worktree 切换** | Shell 脚本、多终端窗口手动复制               | 需要人工来回传话、盯进度与搬运 Diff。Cospan 自动处理非阻塞派发（`send`/`wait`）、限长 `<= 8 KiB` 进度查看（`observe`）以及多阶段闭环（`synthesize`/`orchestrate`/`refine`）。 |
@@ -261,7 +281,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### Claude Code 和 Codex 可以互相调用吗？
 
-可以。Cospan 支持 **Antigravity (`agy`)**、**CodeBuddy (`codebuddy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)** 与 **Grok Build (`grok`)** 与 **Pi Coding Agent (`pi`)** 六端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
+可以。Cospan 支持 **Antigravity (`agy`)**、**CodeBuddy (`codebuddy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)**、**Grok Build (`grok`)** 与 **Pi Coding Agent (`pi`)** 七端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
 
 ### 怎么把 Claude Code、Codex、Antigravity 串成一个工作流？
 

@@ -15,6 +15,7 @@ import {
   loadEffectiveConfig,
   resolveEffectivePermissions,
   resolveJobModelAndEffort,
+  resolveTargetAccount,
 } from '../targets/config.mjs';
 import { die, durationToMs } from './contract.mjs';
 import {
@@ -57,6 +58,17 @@ function resolveRequiredTargetBinary(driver) {
   return binary;
 }
 
+function resolveAccountMeta({ driverId, account, config, prior }) {
+  let resolved;
+  try {
+    resolved = resolveTargetAccount({ targetId: driverId, account, config, prior });
+  } catch (err) {
+    die(err.message);
+  }
+  if (resolved.account) return { account: resolved.account };
+  return account !== undefined || prior?.account === null ? { account: null } : {};
+}
+
 export function launchDetachedJob(opts) {
   const {
     target,
@@ -68,6 +80,7 @@ export function launchDetachedJob(opts) {
     raw,
     model,
     effort,
+    account,
     timeout,
     prior = null,
     conversationId = null,
@@ -100,6 +113,8 @@ export function launchDetachedJob(opts) {
     effort_inherit: driver.id !== 'agy' && resolvedCfg.effort === null,
     timeout,
     cwd,
+    ...resolveAccountMeta({ driverId: driver.id, account, config, prior }),
+    ...(explicitConfigPath ? { explicit_config_path: path.resolve(explicitConfigPath) } : {}),
     ...resolveJobAttribution(callerHost, callerSessionId, flowMeta),
   };
   const spec = {
@@ -213,12 +228,22 @@ function rememberWorkerSession(jobId, driverId, convId, root) {
   }, root);
 }
 
-function buildWorkerTargetEnv(spec) {
+function buildWorkerTargetEnv(spec, accountInfo = null, invocationEnv = null) {
   const flowEnv = spec.flow_id
     ? { COSPAN_FLOW_ID: spec.flow_id, COSPAN_PARENT_JOB_ID: spec.id }
     : null;
-  if (!flowEnv && !spec.env) return process.env;
-  return { ...process.env, ...flowEnv, ...spec.env };
+  const accountEnv = accountInfo?.env || null;
+  if (!flowEnv && !spec.env && !accountEnv && !invocationEnv) return process.env;
+  return { ...process.env, ...accountEnv, ...invocationEnv, ...flowEnv, ...spec.env };
+}
+
+function resolveWorkerAccount(spec, targetId) {
+  if (!spec.account) return { account: null, env: null, fileAuth: false };
+  const { config } = loadEffectiveConfig({
+    workspaceRoot: spec.root,
+    explicitConfigPath: spec.explicit_config_path || null,
+  });
+  return resolveTargetAccount({ targetId, account: spec.account, config });
 }
 
 export async function cmdWorker(jobId) {
@@ -226,6 +251,7 @@ export async function cmdWorker(jobId) {
   await runWorkerLifecycle(jobId, {
     async run({ job, spec, root, signal }) {
       const driver = getDriver(spec.target);
+      const accountInfo = resolveWorkerAccount(spec, driver.id);
       const beforePorcelain = gitPorcelain(spec.cwd);
       const wrappedPrompt = wrapPrompt({
         prompt: spec.prompt,
@@ -247,6 +273,7 @@ export async function cmdWorker(jobId) {
         noTools: Boolean(spec.no_tools),
         permissions: spec.permissions || 'unrestricted',
         conversationId: spec.conversation_id,
+        fileAuth: accountInfo.fileAuth,
       });
       const spawnCmd = buildSpawnCommand(spec.binary, inv.args);
       const rememberSession = (convId) => rememberWorkerSession(jobId, driver.id, convId, root);
@@ -258,7 +285,7 @@ export async function cmdWorker(jobId) {
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
         stdinText: inv.stdinText,
         cwd: inv.cwd || spec.cwd,
-        env: buildWorkerTargetEnv(spec),
+        env: buildWorkerTargetEnv(spec, accountInfo, inv.env),
         job,
         budget: durationToMs(spec.timeout),
         signal,

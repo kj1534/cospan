@@ -47,18 +47,19 @@ const SKIP_BOOL_FLAGS = new Set([
   '--ephemeral',
   '--dangerously-bypass-approvals-and-sandbox',
 ]);
-const SKIP_VALUE_FLAGS = new Set(['-s', '--sandbox', '-c', '--config']);
 
 function parseCodexArgs(args) {
   const resumed = args[1] === 'resume';
   const rest = resumed ? args.slice(2) : args.slice(1);
   let model = 'default';
   let workspace = process.cwd();
+  const configs = [];
   const positionals = [];
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (SKIP_BOOL_FLAGS.has(a)) continue;
-    if (SKIP_VALUE_FLAGS.has(a)) i += 1;
+    if (a === '-s' || a === '--sandbox') i += 1;
+    else if (a === '-c' || a === '--config') configs.push(rest[++i] || '');
     else if (a === '-m' || a === '--model') model = rest[++i] || '';
     else if (a === '-C' || a === '--cd') workspace = rest[++i] || workspace;
     else positionals.push(a);
@@ -66,7 +67,7 @@ function parseCodexArgs(args) {
   const sessionId = resumed
     ? positionals[0] || 'codex-resumed'
     : `codex-${randomUUID().slice(0, 8)}`;
-  return { sessionId, resumed, readonlyFlag: false, model, workspace };
+  return { sessionId, resumed, readonlyFlag: false, model, workspace, configs };
 }
 
 const parsed = isCodex ? parseCodexArgs(argv) : parseAgyArgs(argv);
@@ -367,7 +368,10 @@ if (prompt.includes('[Refine Evaluation — Initial Check')) handleInitialEvalPr
 if (prompt.includes('[Refine Evaluation — Confirmation Check')) handleConfirmEvalPrompt();
 
 const roEnvelope = prompt.includes('Access mode: READ-ONLY');
+const codexHome = isCodex && process.env.CODEX_HOME ? ` codex_home=${process.env.CODEX_HOME}` : '';
+const configsTag = isCodex && parsed.configs?.length ? ` configs=${parsed.configs.join(';')}` : '';
 emitResponse(
   `Status: DONE\nsession=${parsed.sessionId} resumed=${parsed.resumed} ` +
-    `ro_flag=${parsed.readonlyFlag} ro_env=${roEnvelope} model=${parsed.model}`
+    `ro_flag=${parsed.readonlyFlag} ro_env=${roEnvelope} model=${parsed.model}` +
+    `${codexHome}${configsTag}`
 );

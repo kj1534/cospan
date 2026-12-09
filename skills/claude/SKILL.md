@@ -18,7 +18,9 @@ Always prefer the bundled `cospan` MCP tools over raw shell command calls—they
    - `prompt`: your task instructions
    - `readonly`: `true` for read-only inspection/review, `false` (default) when file edits are allowed
    - `restricted` *(optional)*: `true` to opt into strict OS sandboxing (defaults to `unrestricted`)
+   - `no_tools` *(optional)*: `true` disables every claude tool for prompt-only reasoning (Claude Code runs with an empty `--tools` allowlist, so no built-in tools are available.) and is mutually exclusive with `readonly`
    - `model` *(optional)* / `effort` *(optional)* / `raw` *(optional)* / `timeout` *(optional, e.g. `"60m"`)*
+   - `account` *(optional)*: alias configured under `accounts.claude` (profiles supply an `env` map plus `codex_home` / `auth_file` where the target supports path isolation; `"default"` / `"inherit"` reset; `cospan_continue` inherits the prior job's account when omitted)
    - **Models & effort (verbatim shortcut contract)**: pass user model shortcuts **verbatim** to `model` / `--model` (`sonnet`, `opus`, `haiku`, `fable`), pass explicit full model IDs or `<provider>/<model>` verbatim when specified, or omit `model` / `--model` when unspecified so `cospan` uses effective target defaults (`~/.cospan/config.json` and `<workspace>/.cospan/config.json` defaults; pass `inherit` to use Claude Code settings default). **Never guess or expand version numbers (such as `gpt-6.0-*`) or append effort suffixes (such as `-medium`) on the host side**—always pass reasoning effort separately via `effort` / `--effort` (supported `--effort`: `low`, `medium`, `high`, `xhigh`, `max`) and let `cospan` resolve shortcuts deterministically at runtime.
 
 2. **Collect (`cospan_wait`):**
@@ -43,6 +45,6 @@ Always prefer the bundled `cospan` MCP tools over raw shell command calls—they
 
 Run unsandboxed in your workspace directory:
 ```bash
-node "<skill-dir>/../../bin/cospan.mjs" send --to claude [--readonly] --prompt "<task>"
+node "<skill-dir>/../../bin/cospan.mjs" send --to claude [--readonly] [--no-tools] --prompt "<task>"
 node "<skill-dir>/../../bin/cospan.mjs" wait <job-id...> --timeout 10m
 ```

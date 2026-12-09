@@ -16,6 +16,7 @@ export const TARGET_MODEL_SHORTCUTS = {
 export const BUILTIN_CONFIG = {
   permissions: 'unrestricted',
   updateCheck: true,
+  accounts: { codex: {}, codebuddy: {} },
   defaults: {
     agy: {
       model: 'gemini-4-hydrogen-medium',
@@ -218,6 +219,15 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
     overrides,
     keys,
   });
+  mergeGroupWithProvenance({
+    targetGroup: out.accounts,
+    incomingGroup: layer.accounts,
+    prefix: 'accounts',
+    filePath,
+    scope,
+    overrides,
+    keys,
+  });
   return { merged: out, keys };
 }
 
@@ -276,6 +286,78 @@ export function loadEffectiveConfig({
   }
 
   return { config: merged, loadedFiles, sources, overrides };
+}
+
+const ACCOUNT_PATH_FIELDS = new Map([
+  ['codex', { field: 'codex_home', envKey: 'CODEX_HOME' }],
+  ['codebuddy', { field: 'auth_file', envKey: 'CODEBUDDY_AUTH_FILE_PATH' }],
+]);
+
+function isPlainObject(value) {
+  if (!value || typeof value !== 'object') return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function copyAccountEnv(value, label) {
+  const env = {};
+  if (value === undefined) return env;
+  if (!isPlainObject(value)) throw new Error(`${label} "env" must be an object`);
+  for (const [key, entry] of Object.entries(value)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    if (entry !== null && entry !== undefined) env[key] = String(entry);
+  }
+  return env;
+}
+
+function normalizeAccountEnv(entry, pathFields, label) {
+  if (typeof entry === 'string') {
+    if (!pathFields) throw new Error(`${label} must be an object with an "env" map`);
+    const value = entry.trim();
+    if (!path.isAbsolute(value)) throw new Error(`${label} must specify an absolute path`);
+    return { [pathFields.envKey]: value };
+  }
+  if (!isPlainObject(entry)) throw new Error(`${label} must be an object`);
+  const env = copyAccountEnv(entry.env, label);
+  if (pathFields) {
+    const { field, envKey } = pathFields;
+    if (entry[field] !== undefined) {
+      const value = entry[field];
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new Error(`${label} "${field}" must be a non-empty string`);
+      }
+      env[envKey] = value.trim();
+    }
+    if (Object.hasOwn(env, envKey) && !path.isAbsolute(env[envKey])) {
+      throw new Error(`${label} "${envKey}" must be an absolute path`);
+    }
+  }
+  return Object.keys(env).length ? env : null;
+}
+
+export function resolveTargetAccount({ targetId, account, config, prior = null } = {}) {
+  const effective = config ?? loadEffectiveConfig().config;
+  const priorAccount = prior?.account;
+  const raw =
+    account !== undefined
+      ? account
+      : priorAccount !== undefined
+        ? priorAccount
+        : effective.defaults?.[targetId]?.account;
+  const alias = raw == null ? '' : String(raw).trim();
+  if (!alias || alias === 'default' || alias === 'inherit') {
+    return { account: null, env: null, fileAuth: false };
+  }
+
+  const accounts = effective.accounts;
+  const targetAccounts = accounts && Object.hasOwn(accounts, targetId) ? accounts[targetId] : null;
+  const label = `cospan account "${alias}" for "${targetId}"`;
+  if (!targetAccounts || !Object.hasOwn(targetAccounts, alias)) {
+    const aliases = Object.keys(targetAccounts || {}).join(', ');
+    throw new Error(`unknown ${label} (configured aliases: ${aliases || 'none configured'})`);
+  }
+  const env = normalizeAccountEnv(targetAccounts[alias], ACCOUNT_PATH_FIELDS.get(targetId), label);
+  return { account: alias, env, fileAuth: targetId === 'codex' };
 }
 
 export function resolveEffectivePermissions(

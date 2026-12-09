@@ -13,6 +13,14 @@ export const SIDECAR_SERVER_PATH = path.join(
 
 export const MOUNTABLE_TARGET_IDS = listActiveTargetIds();
 
+const NO_TOOLS_TARGETS = new Set(['claude', 'codebuddy', 'pi']);
+const NO_TOOLS_DETAIL = {
+  claude: 'Claude Code runs with an empty `--tools` allowlist, so no built-in tools are available.',
+  codebuddy:
+    'CodeBuddy runs with an empty `--tools` allowlist, so no built-in tools are available.',
+  pi: 'Pi runs with `--no-tools --no-mcp`, so no file, shell, or MCP tools are available.',
+};
+
 const TARGET_DOCS = {
   codex: {
     title: 'OpenAI Codex (`codex`)',
@@ -219,6 +227,12 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     ? 'Managed delegation (`send --wait`, default for any real task or tool-using work)'
     : 'Background session (`send`, default for any real task or tool-using work)';
   const restrictedFlag = targetId === 'pi' ? '' : ' [--restricted]';
+  const noToolsFlag = NO_TOOLS_TARGETS.has(targetId) ? ' [--no-tools]' : '';
+  const noToolsNote = NO_TOOLS_TARGETS.has(targetId)
+    ? `  - Add \`--no-tools\` (mutually exclusive with \`--readonly\`) for prompt-only ` +
+      `reasoning: ${NO_TOOLS_DETAIL[targetId]} This is a CLI-level tool restriction, not an ` +
+      `OS sandbox.\n`
+    : '';
   const permissionsNote =
     targetId === 'pi'
       ? doc.permissionsNote
@@ -235,24 +249,31 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} send --to ${targetId}${waitFlag} [--readonly]${restrictedFlag} [--raw] \\\n` +
-    `    [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] --prompt "<task>"\n` +
+    `  ${cmd} send --to ${targetId}${waitFlag} [--readonly]${noToolsFlag}` +
+    `${restrictedFlag} [--raw] \\\n` +
+    `    [--account <alias>] [--model <id>] [--effort <low|medium|high|xhigh>] [--timeout 60m] ` +
+    `--prompt "<task>"\n` +
     `  \`\`\`\n` +
     `  - **Permissions**: ${permissionsNote}\n` +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
+    noToolsNote +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
     `(pre-existing dirty paths are automatically listed in the envelope, and post-run file ` +
     `deltas are appended to the result).\n` +
     `  - Add \`--raw\` only when passing a pre-framed machine protocol prompt with zero ` +
     `envelope wrapping.\n` +
+    `  - Use \`--account <alias>\` (on \`send\`, \`ask\`, \`continue\`, or \`restart\`) to ` +
+    `select a profile under \`accounts.${targetId}\` (profiles supply an \`env\` map plus ` +
+    `\`codex_home\` / \`auth_file\` where the target supports path isolation), or ` +
+    `\`--account default\` to reset.\n` +
     `  - For multi-paragraph prompts, write to a scratch file and pass \`--prompt-file <path>\` ` +
     `(or pipe via \`--stdin\`).\n` +
     `  - ${formatModelsContractNote(targetId, doc)}\n\n` +
     `- **Fast ${targetId === 'pi' ? 'read-only' : 'zero-tool'} foreground check ` +
     `(\`ask\`, seconds-long factual Q&A only):**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} ask --to ${targetId} --prompt "<short question>"\n` +
+    `  ${cmd} ask --to ${targetId} [--account <alias>] --prompt "<short question>"\n` +
     `  \`\`\`\n\n` +
     renderAgyWaitRecipeSection(cmd, useInlineWait)
   );
@@ -294,6 +315,8 @@ export function renderAgyHostTargetSkill({ targetId, cospanBin, platform = proce
     `--prompt "<delta follow-up instructions>"\n` +
     `  \`\`\`\n` +
     `  ${continueNote}` +
+    `  - Inherits the prior job's account by default; pass \`--account <alias>\` to switch ` +
+    `or \`--account default\` to reset.\n` +
     `- **Bounded progress peek (<= 8 KiB JSON with \`phase\` & \`touched_files\`, ` +
     `only if the user asks mid-flight):**\n` +
     `  \`\`\`bash\n` +
@@ -360,7 +383,7 @@ export function renderAgySidecarManifest({ sidecarServerPath = SIDECAR_SERVER_PA
     display_name: 'Cospan',
     description:
       'Live workspace delegation board for Cospan tasks across Antigravity, Codex, ' +
-      'Claude Code, DeepSeek Harness, Grok Build, and Pi.',
+      'Claude Code, DeepSeek Harness, Grok Build, CodeBuddy, and Pi.',
     has_web_ui: true,
     agent_permissions: {
       allows_user_interactions: false,
@@ -402,8 +425,17 @@ function renderCodexMcpDetails(targetId, doc) {
         `${
           targetId === 'codebuddy' ? doc.permissionBoundary : 'strict OS sandboxing'
         } (defaults to \`unrestricted\`)\n`) +
+    (NO_TOOLS_TARGETS.has(targetId)
+      ? `   - \`no_tools\` *(optional)*: \`true\` disables every ${targetId} tool for ` +
+        `prompt-only reasoning (${NO_TOOLS_DETAIL[targetId]}) and is mutually exclusive with ` +
+        `\`readonly\`\n`
+      : '') +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
+    `   - \`account\` *(optional)*: alias configured under \`accounts.${targetId}\` ` +
+    `(profiles supply an \`env\` map plus \`codex_home\` / \`auth_file\` where the target ` +
+    `supports path isolation; \`"default"\` / \`"inherit"\` reset; \`cospan_continue\` ` +
+    `inherits the prior job's account when omitted)\n` +
     `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
     `2. **Collect (\`cospan_wait\`):**\n` +
     `   Call MCP tool \`cospan_wait\` with ` +
@@ -470,7 +502,9 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `auto-applying controversial edits if the user only asked for a review.\n\n` +
     `## 2. CLI Fallback (only if \`cospan\` MCP server is unavailable)\n\n` +
     `Run unsandboxed in your workspace directory:\n` +
-    `\`\`\`bash\n${cmd} send --to ${targetId} [--readonly] --prompt "<task>"\n` +
+    `\`\`\`bash\n${cmd} send --to ${targetId} [--readonly]${
+      NO_TOOLS_TARGETS.has(targetId) ? ' [--no-tools]' : ''
+    } --prompt "<task>"\n` +
     `${cmd} wait <job-id...> --timeout 10m\n\`\`\`\n` +
     extraSection
   );

@@ -10,7 +10,7 @@
   <a href="#cospan-flow"><img src="assets/badges/cospan-flow.svg" height="20" alt="cospan-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a>
 </p>
 
-**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.**
+**Unified orchestration across coding agents — call Antigravity, Codex, Claude Code, DeepSeek Harness, Grok Build, CodeBuddy, and Pi from one another.**
 A zero-dependency CLI, native host plugin, and stdio MCP server for background async delegation and programmable cross-harness workflows ([`cospan-flow`](#cospan-flow)).
 
 [![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, and DeepSeek Harness](assets/design.png)](assets/design.svg)
@@ -44,7 +44,7 @@ Invoke `/cospan-<harness>` (or `/cospan:<harness>` in Claude Code, `$cospan:<har
 
 ### Unified live sidebar (`agy` & `dsh`)
 
-Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across all five harnesses, drilling into `cospan-flow` stage topologies and `refine` loops, aggregating sibling Git worktrees (`wt:*`), and deleting finished history records in one view ([Install ↓](#install)):
+Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across all seven harnesses, drilling into `cospan-flow` stage topologies and `refine` loops, aggregating sibling Git worktrees (`wt:*`), and deleting finished history records in one view ([Install ↓](#install)):
 
 <p align="center">
   <img src="assets/sidebar-extension.png" width="780" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh): unified Tasks list on the left and live cospan-flow stage topology with refine loops on the right">
@@ -93,16 +93,16 @@ Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the u
 
 Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `<workspace>/.cospan/flows/<name>/flow.mjs` (default for repo-scoped workflows so prompts and pipelines live in git; global `~/.cospan/flows/` is reserved for personal repo-agnostic utilities, plain `.mjs` with native `.md` prompt imports and zero runtime dependencies), trigger it from any host, and compose across any `Model × Harness` using four primitives mapped to foundational [effective agent workflow patterns](https://www.anthropic.com/research/building-effective-agents):
 
-| Primitive                       | What it does                                                                                                                                                                                                                                                                   |
-| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`agent(spec, opts)`**         | **Prompt chaining, routing & sectioning** — stateless `Model × Harness` unit (`effort`, `readonly`, JSON `schema` self-repair, `{ cwd }`). `.run()` returns a resumable `Session` (`.continue()`, `.touches()`, `.diff`) composed with plain `await`, `if`, and `Promise.all`. |
-| **`synthesize(prompt, opts)`**  | **Parallelization (voting)** — runs diverse `agents` independently in parallel (`readonly`) without anchoring each other, then merges consensus and trade-offs via `synthesizer`.                                                                                              |
-| **`orchestrate(prompt, opts)`** | **Orchestrator-workers** — a central `lead` dynamically breaks down open-ended tasks at runtime, delegates `0..N` parallel subtasks across `workers`, and returns `lead`'s resumable `Session`.                                                                                |
-| **`refine(session, opts)`**     | **Evaluator-optimizer** — iterative loop where `evaluator` (agent or JS fn) audits L0 git manifests and feeds rework back into the generator's `session` via `.continue()` until `pass` or P0 `blocked`.                                                                       |
+| Primitive                       | What it does                                                                                                                                                                                                                                                                                         |
+| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`agent(spec, opts)`**         | **Prompt chaining, routing & sectioning** — stateless `Model × Harness` unit (`effort`, `readonly`, `noTools`, `account`, JSON `schema` self-repair, `{ cwd }`). `.run()` returns a resumable `Session` (`.continue()`, `.touches()`, `.diff`) composed with plain `await`, `if`, and `Promise.all`. |
+| **`synthesize(prompt, opts)`**  | **Parallelization (voting)** — runs diverse `agents` independently in parallel (`readonly`) without anchoring each other, then merges consensus and trade-offs via `synthesizer`.                                                                                                                    |
+| **`orchestrate(prompt, opts)`** | **Orchestrator-workers** — a central `lead` dynamically breaks down open-ended tasks at runtime, delegates `0..N` parallel subtasks across `workers`, and returns `lead`'s resumable `Session`.                                                                                                      |
+| **`refine(session, opts)`**     | **Evaluator-optimizer** — iterative loop where `evaluator` (agent or JS fn) audits L0 git manifests and feeds rework back into the generator's `session` via `.continue()` until `pass` or P0 `blocked`.                                                                                             |
 
 > `/cospan-flow` _"Run `ship` to fix retry lock bounds (#20)."_
 
-![Animated cospan-flow demo: run .cospan/flows/ship/flow.mjs using orchestrate() and refine() across all 5 harnesses (Claude, Antigravity, DeepSeek, Grok, Codex) with a live stage flow profile on the left and a real-time sidebar flow tree on the right](assets/cuj-cospan-flow.svg)
+![Animated cospan-flow demo: run .cospan/flows/ship/flow.mjs using orchestrate() and refine() across all 7 harnesses (Claude, CodeBuddy, Antigravity, DeepSeek, Grok, Codex, Pi) with a live stage flow profile on the left and a real-time sidebar flow tree on the right](assets/cuj-cospan-flow.svg)
 
 Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`). See this repo's two live workflows: [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs) (read-only parallel review + simplify) and [`.cospan/flows/dev/flow.mjs`](.cospan/flows/dev/flow.mjs) (end-to-end dev using native `refine()` review -> simplify loops).
 
@@ -237,6 +237,26 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 
+## Configuration & access control
+
+Cospan merges built-in defaults with `~/.cospan/config.json`, `<workspace>/.cospan/config.json`, and an explicit `--config` file. Model/effort defaults and named accounts live side by side:
+
+```json
+{
+  "defaults": { "codex": { "account": "work" } },
+  "accounts": {
+    "codex": {
+      "work": { "codex_home": "/home/me/.codex-work", "env": { "OPENAI_API_KEY": "<api-key>" } }
+    },
+    "codebuddy": { "team": { "auth_file": "/home/me/.codebuddy/team.json" } },
+    "pi": { "lab": { "env": { "PI_PROFILE": "lab" } } }
+  }
+}
+```
+
+- **Accounts**: `accounts.<target>.<alias>` entries supply an `env` map, plus `codex_home` (`CODEX_HOME`) and `auth_file` (`CODEBUDDY_AUTH_FILE_PATH`) where the target supports path isolation. Select one with `--account <alias>` (or `account` in MCP/flow), inherit it on `continue`/`restart`, and reset with `--account default` or `--account inherit`. `cospan config` masks account paths and env values in its output.
+- **No tools**: `--no-tools` / `no_tools: true` disables every target tool for prompt-only reasoning on `claude`, `codebuddy`, and `pi` (mutually exclusive with `--readonly`); Pi additionally disables MCP (`--no-tools --no-mcp`). In `cospan-flow`, pass `agent('pi/...', { noTools: true, account: 'lab' })`; `synthesize()` analysts and `refine()` evaluators preserve `noTools` instead of downgrading to `readonly`.
+
 ## How It Works
 
 The timeline below follows a background task from dispatch to completion. Your host agent delegates a peer `Model × Harness` unit via `send`, waits non-blockingly (`wait` / batch `WaitAll`), inspects a bounded `<= 8 KiB` activity snapshot via `observe` only when needed, collects the clean report and diff, and can resume the exact same native session via `continue`:
@@ -249,7 +269,7 @@ Full peer stream logs live out-of-tree under `~/.cospan/trajectories/` so your r
 
 | Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                   |
 | :--------------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan is **symmetric across all 5 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
+| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan is **symmetric across all 7 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
 | **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.     |
 | **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.  |
 | **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.  |

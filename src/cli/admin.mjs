@@ -11,6 +11,7 @@ import {
   globalConfigFilePath,
   loadEffectiveConfig,
   resolveEffectivePermissions,
+  resolveTargetAccount,
   trajectoryConfigFilePath,
   workspaceTrajectoryDir,
   writeConfigTemplate,
@@ -23,11 +24,29 @@ import {
   formatUpdateStatusLine,
 } from './update-check.mjs';
 
+function redactAccountValues(text, accountInfo) {
+  let safe = String(text ?? '');
+  for (const value of Object.values(accountInfo?.env || {})) {
+    if (typeof value === 'string' && value) safe = safe.split(value).join('[REDACTED]');
+  }
+  return safe;
+}
+
 function pingTarget(targetId, binary, config) {
   const driver = getDriver(targetId);
   const resolvedCfg = driver.resolveConfig({ kind: 'ask', config });
   const workspace = repoRoot();
   const permissions = resolveEffectivePermissions(config, targetId);
+  let accountInfo;
+  try {
+    accountInfo = resolveTargetAccount({ targetId, config });
+  } catch (err) {
+    return Promise.resolve({
+      ok: false,
+      latency_ms: 0,
+      error: excerpt(err.message, 240).text,
+    });
+  }
   const inv = driver.buildInvocation({
     kind: 'ask',
     prompt: 'Reply with the exact word OK and nothing else.',
@@ -37,12 +56,16 @@ function pingTarget(targetId, binary, config) {
     workspace,
     readonly: true,
     permissions,
+    fileAuth: accountInfo.fileAuth,
   });
+  const childEnv =
+    accountInfo.env || inv.env ? { ...process.env, ...accountInfo.env, ...inv.env } : process.env;
   const spawnCmd = buildSpawnCommand(binary, inv.args);
   const t0 = Date.now();
   return new Promise((resolve) => {
     const child = spawn(spawnCmd.cmd, spawnCmd.args, {
       cwd: inv.cwd || workspace,
+      env: childEnv,
       windowsHide: true,
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       stdio: [inv.stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe'],
@@ -77,10 +100,14 @@ function pingTarget(targetId, binary, config) {
           ok: true,
           latency_ms: Date.now() - t0,
           model: resolvedCfg.model,
-          reply: excerpt((out.response || '').trim(), 80).text,
+          reply: excerpt(redactAccountValues((out.response || '').trim(), accountInfo), 80).text,
         });
       } catch (err) {
-        resolve({ ok: false, latency_ms: Date.now() - t0, error: excerpt(err.message, 240).text });
+        resolve({
+          ok: false,
+          latency_ms: Date.now() - t0,
+          error: excerpt(redactAccountValues(err.message, accountInfo), 240).text,
+        });
       }
     });
   });
@@ -181,6 +208,43 @@ function resolveInitConfigPath(opts, root) {
   return globalConfigFilePath();
 }
 
+const REDACTED = '[REDACTED]';
+
+function redactAccountEntry(entry) {
+  if (typeof entry === 'string') return REDACTED;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+  const out = { ...entry };
+  if (Object.hasOwn(out, 'codex_home')) out.codex_home = REDACTED;
+  if (Object.hasOwn(out, 'auth_file')) out.auth_file = REDACTED;
+  if (out.env && typeof out.env === 'object' && !Array.isArray(out.env)) {
+    const maskedEnv = {};
+    for (const key of Object.keys(out.env)) maskedEnv[key] = REDACTED;
+    out.env = maskedEnv;
+  }
+  return out;
+}
+
+function redactAccountsConfig(config, overrides) {
+  const safeConfig = structuredClone(config);
+  if (safeConfig?.accounts && typeof safeConfig.accounts === 'object') {
+    for (const [targetId, group] of Object.entries(safeConfig.accounts)) {
+      if (!group || typeof group !== 'object' || Array.isArray(group)) continue;
+      const maskedGroup = {};
+      for (const [alias, entry] of Object.entries(group)) {
+        maskedGroup[alias] = redactAccountEntry(entry);
+      }
+      safeConfig.accounts[targetId] = maskedGroup;
+    }
+  }
+  const safeOverrides = {};
+  for (const [key, info] of Object.entries(overrides || {})) {
+    safeOverrides[key] = key.startsWith('accounts.')
+      ? { ...info, value: redactAccountEntry(info.value) }
+      : info;
+  }
+  return { config: safeConfig, overrides: safeOverrides };
+}
+
 function printConfigOverridesSummary(overrides) {
   const entries = Object.entries(overrides || {});
   if (!entries.length) {
@@ -211,11 +275,17 @@ export function cmdConfig(opts) {
     return;
   }
 
-  const { config, loadedFiles, sources, overrides } = loadEffectiveConfig({
+  const {
+    config: rawConfig,
+    loadedFiles,
+    sources,
+    overrides: rawOverrides,
+  } = loadEffectiveConfig({
     workspaceRoot: root,
     explicitConfigPath: opts.config,
   });
-  const staleOverrides = detectStaleConfigOverrides(overrides);
+  const staleOverrides = detectStaleConfigOverrides(rawOverrides);
+  const { config, overrides } = redactAccountsConfig(rawConfig, rawOverrides);
   const payload = {
     home_dir: cospanHomeDir(),
     trajectory_dir: workspaceTrajectoryDir(root),

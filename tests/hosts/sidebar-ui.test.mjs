@@ -486,6 +486,8 @@ test('Antigravity sidecar enforces token auth and emits sidecar.json', async () 
       );
       assert.equal(sidecarManifest.has_web_ui, true);
       assert.equal(sidecarManifest.restart_policy, 'always');
+      assert.match(sidecarManifest.description, /CodeBuddy/);
+      assert.match(sidecarManifest.description, /Pi/);
       assert.equal(sidecarManifest.agent_permissions.allows_user_interactions, false);
       const entrypoints = sidecarManifest.ui_config.views.map((v) => v.entrypoint);
       assert.deepEqual(entrypoints, [

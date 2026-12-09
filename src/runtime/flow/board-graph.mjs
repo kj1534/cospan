@@ -186,6 +186,7 @@ function presetFromSpec(spec, opts) {
     effort: opts.effort ?? null,
     readonly: Boolean(opts.readonly),
     noTools: Boolean(opts.noTools),
+    ...(opts.account ? { account: opts.account } : {}),
   };
 }
 
@@ -204,6 +205,7 @@ function parseAgentCall(tokens, openIdx) {
     effort: pick('effort'),
     readonly: pick('readonly'),
     noTools: pick('noTools'),
+    account: pick('account'),
   });
 }
 

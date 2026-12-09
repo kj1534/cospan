@@ -182,9 +182,11 @@ if (process.env.FAKE_CODEX_FAIL === '1') {
   process.exit(1);
 }
 
+const codexHome = process.env.CODEX_HOME ? ` codex_home=${process.env.CODEX_HOME}` : '';
 const text =
   `Status: DONE\ncodex_model=${model} bypass=${bypass} sandbox=${sandbox} ` +
-  `resumed=${isResume} thread=${threadId} configs=${configs.join(';')}\nprompt_echo=${prompt}`;
+  `resumed=${isResume} thread=${threadId} configs=${configs.join(';')}` +
+  `${codexHome}\nprompt_echo=${prompt}`;
 
 const msgBuf = Buffer.from(
   JSON.stringify({

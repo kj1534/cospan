@@ -367,6 +367,19 @@ function loadValidatedRosterWorker(workerName, cwd, currentRoot) {
   return { roster, worker };
 }
 
+function resolveSpawnAccount(opts, worker) {
+  return opts.account !== undefined ? opts.account : worker.account;
+}
+
+function buildSpawnPrompt(worker, task) {
+  const parts = [];
+  const standing = formatStandingInstructions(worker.instructions);
+  if (standing) parts.push(standing);
+  const roleDesc = worker.description ? ` — ${worker.description}` : '';
+  parts.push(`[Assigned Worker: ${worker.name}${roleDesc}]`, task);
+  return parts.join('\n\n');
+}
+
 function cmdFlowSpawn(opts, workerName) {
   if (!workerName) die('`cospan flow spawn` requires `<worker-name>`');
   const cwd = process.cwd();
@@ -376,23 +389,19 @@ function cmdFlowSpawn(opts, workerName) {
   const timeout = validateSendTimeout(
     opts.timeout !== undefined ? opts.timeout : worker.timeout || undefined
   );
-
-  const parts = [];
-  const standing = formatStandingInstructions(worker.instructions);
-  if (standing) parts.push(standing);
-  const roleDesc = worker.description ? ` — ${worker.description}` : '';
-  parts.push(`[Assigned Worker: ${worker.name}${roleDesc}]`, task);
+  const account = resolveSpawnAccount(opts, worker);
 
   const fallbackConfig = opts.config ? path.resolve(cwd, opts.config) : null;
   const record = launchDetachedJob({
     target: worker.target,
-    prompt: parts.join('\n\n'),
+    prompt: buildSpawnPrompt(worker, task),
     readonly: Boolean(worker.readonly),
     noTools: Boolean(worker.noTools),
     permissions: roster.permissions || null,
     explicitConfigPath: roster.explicit_config_path || fallbackConfig,
     model: worker.model || undefined,
     effort: worker.effort || undefined,
+    account,
     timeout,
     flowMeta: {
       flowId: roster.flow_id || process.env.COSPAN_FLOW_ID || null,
@@ -417,6 +426,7 @@ function cmdFlowSpawn(opts, workerName) {
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
+        account: record.account || undefined,
       }) + '\n'
     );
     return;
@@ -445,6 +455,12 @@ export async function cmdFlow(opts) {
   if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
 
   rejectFlowAccessFlags(opts);
+  if (opts.account !== undefined) {
+    die(
+      '`flow` account is configured per-agent via `agent(..., { account })` ' +
+        '(or `flow spawn --account <alias>`)'
+    );
+  }
   if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
   if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
   validatePermissionsFlags(opts);

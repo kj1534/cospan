@@ -178,7 +178,7 @@ function parseAndCheckSchema(cleanText, schema) {
 }
 
 function buildTurnJobOptions(ctx, preset, prompt, opts) {
-  const { priorTurn, readonly, noTools, timeout, env, stage, role, cwd } = opts;
+  const { priorTurn, readonly, noTools, timeout, env, stage, role, cwd, account } = opts;
   return {
     target: preset.target,
     prompt,
@@ -188,6 +188,7 @@ function buildTurnJobOptions(ctx, preset, prompt, opts) {
     explicitConfigPath: ctx.configPath,
     model: preset.model,
     effort: preset.effort,
+    account,
     timeout,
     prior: priorTurn?.rawJob || null,
     conversationId: priorTurn?.sessionId || null,
@@ -273,6 +274,8 @@ function resolveTurnCallOptions(ctx, preset, callOpts) {
   const stage = callOpts.stage || 'agent';
   const role = callOpts.role || preset.role || preset.target;
   const cwd = resolveTurnCwd(ctx, preset, callOpts);
+  const account =
+    callOpts.account !== undefined ? callOpts.account : priorTurn ? undefined : preset.account;
   return {
     priorTurn,
     schema,
@@ -282,6 +285,7 @@ function resolveTurnCallOptions(ctx, preset, callOpts) {
     stage,
     role,
     cwd,
+    account,
     groupId: callOpts.groupId || null,
     stepKey: `${stage}:${role}`,
   };
@@ -347,6 +351,7 @@ function buildTurnResultObject({
     noTools: resolved.noTools,
     model: finalExec.job.model || null,
     effort: finalExec.job.effort || null,
+    account: finalExec.job.account ?? null,
     cwd: resolved.cwd,
     baseHead: originBaseline?.head ?? null,
     baseBaseline: originBaseline,
@@ -364,6 +369,7 @@ function buildTurnResultObject({
         stickyEnv,
         env: nextOpts.env || stickyEnv,
         resultKind: nextOpts.resultKind || result.kind,
+        ...(nextOpts.account !== undefined ? { account: nextOpts.account } : {}),
       });
     },
   };
@@ -444,6 +450,7 @@ export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
     stage: resolved.stage,
     role: resolved.role,
     cwd: resolved.cwd,
+    account: resolved.account,
     signal: callOpts.signal || null,
   };
   const startedAt = new Date().toISOString();

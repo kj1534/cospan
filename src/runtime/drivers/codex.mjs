@@ -134,6 +134,7 @@ export const codexDriver = {
     noTools = false,
     permissions = 'unrestricted',
     conversationId = null,
+    fileAuth = false,
   }) {
     if (noTools) throw new Error('`--no-tools` is not supported for target "codex"');
     const unrestricted = permissions !== 'restricted';
@@ -141,6 +142,7 @@ export const codexDriver = {
       ...(model ? ['-m', model] : []),
       ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []),
     ];
+    const authFlags = fileAuth ? ['-c', 'cli_auth_credentials_store="file"'] : [];
 
     if (kind === 'ask') {
       const permFlags = unrestricted
@@ -155,6 +157,7 @@ export const codexDriver = {
         '--skip-git-repo-check',
         ...permFlags,
         ...modelFlags,
+        ...authFlags,
         '-',
       ];
       return { args, stdinText: prompt, cwd: workspace };
@@ -172,6 +175,7 @@ export const codexDriver = {
         '--skip-git-repo-check',
         ...permFlags,
         ...modelFlags,
+        ...authFlags,
         conversationId,
         '-',
       ];
@@ -189,6 +193,7 @@ export const codexDriver = {
       '--skip-git-repo-check',
       ...permFlags,
       ...modelFlags,
+      ...authFlags,
       '-',
     ];
     return { args, stdinText: prompt, cwd: workspace };

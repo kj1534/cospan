@@ -131,15 +131,19 @@ function renderPrimitivesBody() {
     `\`claude/${CLAUDE_SONNET_MODEL}\`, ` +
     `\`dsh/<provider>/<model>\`, \`pi/<provider>/<model>\`, ` +
     `\`grok/${GROK_BUILD_MODEL}\`, \`codebuddy/<model>\`), with optional \`{ effort, ` +
-    `readonly, timeout, cwd, ` +
-    `instructions, description, schema, role }\`. Compose with plain JS \`await\`, \`if\`, ` +
+    `readonly, noTools, account, timeout, cwd, ` +
+    `instructions, description, schema, role }\`. \`noTools\` (mutually ` +
+    `exclusive with \`readonly\`) disables all target tools on \`claude\`, ` +
+    `\`codebuddy\`, and \`pi\`; \`account\` selects a profile under ` +
+    `\`accounts.<target>\`. Compose with plain JS \`await\`, \`if\`, ` +
     `\`Promise.all\`, and \`session.touches(globs)\`. Calling \`await coderAgent.run(prompt, ` +
     `turnOpts?)\` (optionally passing \`{ cwd }\` for worktree-isolated parallelism) returns a ` +
     `resumable \`Session\` (\`{ text, data, resumable, cwd, baseHead, touchedFiles, ` +
     `touches(globs), diff, turnDiff, continue(nextPrompt, turnOpts?) }\`).\n` +
     `2. **\`synthesize(prompt, { agents, synthesizer, stage? })\` ` +
     `(Blind Parallel Analysis & Synthesis)**: Runs \`agents\` independently in parallel under ` +
-    `\`readonly: true\`, then synthesizes consensus and trade-offs via \`synthesizer\`.\n` +
+    `read-only access (\`readonly: true\`, or the preset's \`noTools\`), then synthesizes ` +
+    `consensus and trade-offs via \`synthesizer\`.\n` +
     `3. **\`orchestrate(prompt, { lead, workers, isolation?, stage? })\` ` +
     `(Dynamic Orchestrator-Workers)**: Pass \`workers: { explorer: explorerAgent, ` +
     `coder: coderAgent }\` (or \`{ agent, description }\` entries to populate the lead's ` +
@@ -154,7 +158,8 @@ function renderPrimitivesBody() {
     `(\`agent.run\`, \`orchestrate\`, or prior \`refine\`) and returns a chainable \`Session\` ` +
     `with \`.passed\`, \`.blocked\`, \`.verdict\` (\`'pass' | 'revise' | 'blocked'\`), ` +
     `\`.rounds\` (fix cycles executed, \`0..=maxRounds\`), \`.summary\`, \`.feedback\`, and ` +
-    `\`.evaluations\`. \`evaluator\` accepts an \`agent(...)\` preset (\`readonly: true\`, ` +
+    `\`.evaluations\`. \`evaluator\` accepts an \`agent(...)\` preset (read-only access via ` +
+    `\`readonly: true\` or the preset's \`noTools\`, ` +
     `L0 git workspace pointer with \`baseHead\` and evaluator session reuse via \`.continue()\`) ` +
     `or a JS function \`(session, { round, stage, criteria }) => { pass, summary?, feedback? }\` ` +
     `for deterministic shell/test checks. Set \`maxRounds: 0\` for one-shot ` +

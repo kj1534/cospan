@@ -105,8 +105,34 @@ function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns
   if (rejectRe) assert.doesNotMatch(ref, rejectRe);
 }
 
+const NO_TOOLS_DOC_TARGETS = ['claude', 'codebuddy', 'pi'];
+const NO_TOOLS_FREE_TARGETS = ['agy', 'codex', 'dsh', 'grok'];
+
+function assertNoToolsDocs(skillsRoot, prefix) {
+  const flowText = fs.readFileSync(path.join(skillsRoot, `${prefix}flow`, 'SKILL.md'), 'utf8');
+  assert.match(flowText, /noTools/);
+  assert.match(flowText, /account/);
+  for (const id of NO_TOOLS_DOC_TARGETS) {
+    const text = fs.readFileSync(path.join(skillsRoot, `${prefix}${id}`, 'SKILL.md'), 'utf8');
+    assert.match(text, /--no-tools|no_tools/);
+  }
+  for (const id of NO_TOOLS_FREE_TARGETS) {
+    const text = fs.readFileSync(path.join(skillsRoot, `${prefix}${id}`, 'SKILL.md'), 'utf8');
+    assert.doesNotMatch(text, /--no-tools/);
+    assert.doesNotMatch(text, /no_tools/);
+  }
+}
+
+function assertAgySidecarManifest(pluginDir) {
+  const manifestPath = path.join(pluginDir, 'sidecars', 'cospan_board', 'sidecar.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.match(manifest.description, /CodeBuddy/);
+  assert.match(manifest.description, /Pi/);
+}
+
 function assertRenderedCodexSkills(codexPkgRoot) {
   const skillsRoot = path.join(codexPkgRoot, 'skills');
+  assertNoToolsDocs(skillsRoot, '');
   for (const id of ['agy', 'codebuddy', 'codex', 'claude', 'dsh', 'grok', 'pi']) {
     assertVerbatimSkillContract(fs.readFileSync(path.join(skillsRoot, id, 'SKILL.md'), 'utf8'), id);
   }
@@ -144,6 +170,7 @@ function assertRenderedCodexSkills(codexPkgRoot) {
 
 function assertAgyReferences(agyPluginDir, platform = process.platform) {
   const skillsRoot = path.join(agyPluginDir, 'skills');
+  assertNoToolsDocs(skillsRoot, 'cospan-');
   const agyCodexSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-codex', 'SKILL.md'), 'utf8');
   assert.match(agyCodexSkill, /references\/draw\.md/);
   assert.match(agyCodexSkill, /only when explicitly requested via Codex/i);
@@ -288,6 +315,7 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       assertVerbatimSkillContract(fs.readFileSync(p, 'utf8'), id);
     }
     assertAgyReferences(agyRes.pluginDir);
+    assertAgySidecarManifest(agyRes.pluginDir);
     const otherPlatform = process.platform === 'win32' ? 'darwin' : 'win32';
     const otherRes = installForAgyHost({
       discovered,
