@@ -206,7 +206,8 @@ export function installForAgyHost({
     version: PACKAGE_VERSION,
     description:
       'Unified orchestration across coding agents — connect Antigravity (agy), OpenAI Codex, ' +
-      'Claude Code, DeepSeek Harness (dsh), Grok Build (grok), and Pi Coding Agent (pi) via ' +
+      'Claude Code, DeepSeek Harness (dsh), Grok Build (grok), CodeBuddy (codebuddy), and ' +
+      'Pi Coding Agent (pi) via ' +
       'async delegation and programmable cross-harness workflows (cospan-flow).',
     ...(hasIconSvg ? { logo: 'assets/icon.svg' } : {}),
     author: 'Keli Wen',
@@ -285,12 +286,13 @@ function writeCodexBundleAtRoot({
     version: PACKAGE_VERSION,
     description:
       'Persona-free cross-harness delegation & programmable workflows for Codex ' +
-      '($cospan:agy, $cospan:codex, $cospan:claude, $cospan:dsh, $cospan:grok, $cospan:pi, ' +
+      '($cospan:agy, $cospan:codebuddy, $cospan:codex, $cospan:claude, $cospan:dsh, ' +
+      '$cospan:grok, $cospan:pi, ' +
       '$cospan:flow + cospan MCP).',
     keywords: (
       'cospan cospan-flow workflows orchestration multi-agent coding-agent subagents code-review ' +
-      'mcp agent-skills agy antigravity codex claude-code deepseek-harness dsh grok ' +
-      'pi-coding-agent multi-harness delegation'
+      'mcp agent-skills agy antigravity codebuddy codex claude-code deepseek-harness dsh ' +
+      'grok pi-coding-agent multi-harness delegation'
     ).split(' '),
     skills: './skills/',
     mcpServers: './.mcp.json',
@@ -298,7 +300,7 @@ function writeCodexBundleAtRoot({
       displayName: 'Cospan',
       shortDescription:
         'Delegate tasks or run programmable cross-harness workflows across ' +
-        'Antigravity, Codex, Claude Code, DeepSeek Harness, Grok Build, and Pi.',
+        'Antigravity, CodeBuddy, Codex, Claude Code, DeepSeek Harness, Grok Build, and Pi.',
       developerName: 'Keli Wen',
       category: 'Developer Tools',
       capabilities: ['Skills', 'MCP'],

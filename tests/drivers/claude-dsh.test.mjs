@@ -14,7 +14,15 @@ import { rmTree } from '../helpers/windows.mjs';
 const { agy: FAKE_AGY, codex: FAKE_CODEX, claude: FAKE_CLAUDE, dsh: FAKE_DSH } = FAKE_FILES;
 
 test('active target registry exposes full 6-harness set', () => {
-  assert.deepEqual(listActiveTargetIds(), ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi']);
+  assert.deepEqual(listActiveTargetIds(), [
+    'agy',
+    'codebuddy',
+    'codex',
+    'claude',
+    'dsh',
+    'grok',
+    'pi',
+  ]);
 });
 
 test('claude model/effort resolution and 4-quadrant permission/readonly flags', () => {

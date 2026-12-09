@@ -50,6 +50,18 @@ const CANDIDATE_SPECS = {
       '/usr/local/bin/agy',
     ],
   },
+  codebuddy: {
+    envVar: 'CODEBUDDY_BIN',
+    binName: 'codebuddy',
+    phase: 1,
+    winProgramSubpath: ['codebuddy', 'bin', 'codebuddy'],
+    posixFallbacks: (home) => [
+      path.join(home, '.local', 'bin', 'codebuddy'),
+      '/opt/homebrew/bin/codebuddy',
+      '/usr/local/bin/codebuddy',
+      path.join(home, '.npm-global', 'bin', 'codebuddy'),
+    ],
+  },
   codex: {
     envVar: 'CODEX_BIN',
     binName: 'codex',

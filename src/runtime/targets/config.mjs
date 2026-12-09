@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 
 export const TARGET_MODEL_SHORTCUTS = {
   agy: ['neon', 'carbon', 'hydrogen', 'opus', 'sonnet'],
+  codebuddy: [],
   codex: ['sol', 'terra', 'astra', 'luna'],
   claude: ['sonnet', 'opus', 'haiku', 'fable'],
   dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
@@ -20,6 +21,12 @@ export const BUILTIN_CONFIG = {
       model: 'gemini-4-hydrogen-medium',
       askModel: 'gemini-4-hydrogen-medium',
       effort: 'medium',
+    },
+    codebuddy: {
+      model: 'inherit',
+      askModel: 'inherit',
+      effort: 'high',
+      askEffort: 'low',
     },
     codex: {
       model: 'gpt-6.2-sol',
@@ -66,6 +73,7 @@ export const BUILTIN_CONFIG = {
       'claude-sonnet-5-5': 'claude-sonnet-5-5-medium',
       sonnet: 'claude-sonnet-5-5-medium',
     },
+    codebuddy: {},
     codex: {
       sol: 'gpt-6.2-sol',
       terra: 'gpt-6.1-terra',

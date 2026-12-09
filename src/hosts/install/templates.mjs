@@ -34,6 +34,17 @@ const TARGET_DOCS = {
       'Delegate repository-wide research, multimodal/large-context analysis, code review, ' +
       'or implementation tasks to Google Antigravity CLI.',
   },
+  codebuddy: {
+    title: 'CodeBuddy (`codebuddy`)',
+    defaultNote: 'defaults to `inherit` to use CodeBuddy CLI model settings',
+    effortsNote: 'supported `--effort`: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`',
+    strengths: 'Delegate headless tasks to CodeBuddy CLI.',
+    permissionBoundary: 'CodeBuddy tool permission modes',
+    permissionsNote:
+      '`restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. ' +
+      'Read-only runs deny `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`. ' +
+      'This does not create an OS sandbox.',
+  },
   claude: {
     title: 'Anthropic Claude Code (`claude`)',
     defaultNote:
@@ -211,10 +222,15 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
   const permissionsNote =
     targetId === 'pi'
       ? doc.permissionsNote
-      : `Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
-        `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
-        `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is ` +
-        `explicitly desired.`;
+      : targetId === 'codebuddy'
+        ? `Runs \`unrestricted\` by default so cross-directory reads, builds, and tool ` +
+          `caches never stall on CLI permission prompts. Pass \`--restricted\` (or set ` +
+          `\`"permissions": "restricted"\` in \`config.json\`) only when ` +
+          `${doc.permissionBoundary} is explicitly desired. ${doc.permissionsNote}`
+        : `Runs \`unrestricted\` by default so cross-directory reads, builds, ` +
+          `and tool caches never stall on OS sandbox prompts. Pass \`--restricted\` (or set ` +
+          `\`"permissions": "restricted"\` in \`config.json\`) only when OS sandboxing is ` +
+          `explicitly desired.`;
   return (
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
@@ -382,8 +398,10 @@ function renderCodexMcpDetails(targetId, doc) {
     `edits are allowed\n` +
     (targetId === 'pi'
       ? ''
-      : `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing ` +
-        `(defaults to \`unrestricted\`)\n`) +
+      : `   - \`restricted\` *(optional)*: \`true\` to opt into ` +
+        `${
+          targetId === 'codebuddy' ? doc.permissionBoundary : 'strict OS sandboxing'
+        } (defaults to \`unrestricted\`)\n`) +
     `   - \`model\` *(optional)* / \`effort\` *(optional)* / \`raw\` *(optional)* / ` +
     `\`timeout\` *(optional, e.g. \`"60m"\`)*\n` +
     `   - ${formatModelsContractNote(targetId, doc)}\n\n` +
@@ -436,8 +454,11 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `(research/review/verification) vs \`readonly: false\` (default writable workspace edits). ` +
     (targetId === 'pi'
       ? doc.permissionsNote
-      : `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts ` +
-        `into OS sandboxing.${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}`) +
+      : targetId === 'codebuddy'
+        ? `Runs \`unrestricted\` by default unless \`restricted: true\` or ` +
+          `\`config.json\` opts into ${doc.permissionBoundary}. ${doc.permissionsNote}`
+        : `Runs \`unrestricted\` by default unless \`restricted: true\` or \`config.json\` opts ` +
+          `into OS sandboxing.${doc.permissionsNote ? ` ${doc.permissionsNote}` : ''}`) +
     '\n\n' +
     renderCodexMcpDetails(targetId, doc) +
     `4. **Result Handling & Evidence Boundaries:**\n` +

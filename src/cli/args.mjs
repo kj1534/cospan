@@ -184,10 +184,11 @@ export function printHelp() {
       'headless session primitive',
     '',
     'Usage:',
-    '  cospan send --to <agy|codex|claude|dsh|grok|pi> [--readonly] [--restricted|--unrestricted]',
+    '  cospan send --to <agy|codebuddy|codex|claude|dsh|grok|pi> [--readonly] ' +
+      '[--restricted|--unrestricted]',
     '    [--wait] [--raw] [--model <id>] [--effort <low|medium|high|xhigh|max>] [--timeout <dur>]',
     '    [--config <path>] (--prompt <t> | --prompt-file <p> | --stdin)',
-    '  cospan ask  --to <agy|codex|claude|dsh|grok|pi> [--restricted|--unrestricted]',
+    '  cospan ask  --to <agy|codebuddy|codex|claude|dsh|grok|pi> [--restricted|--unrestricted]',
     '    [--model <id>] [--effort <lvl>] [--timeout <dur>] [--config <path>]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan continue (--id <job-id> | --last [--to <target>]) [--wait]',

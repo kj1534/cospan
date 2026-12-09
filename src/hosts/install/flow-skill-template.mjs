@@ -130,7 +130,7 @@ function renderPrimitivesBody() {
     `\`codex/${CODEX_SOL_MODEL}\`, \`agy/${AGY_NEON_MODEL}\`, ` +
     `\`claude/${CLAUDE_SONNET_MODEL}\`, ` +
     `\`dsh/<provider>/<model>\`, \`pi/<provider>/<model>\`, ` +
-    `\`grok/${GROK_BUILD_MODEL}\`), with optional \`{ effort, ` +
+    `\`grok/${GROK_BUILD_MODEL}\`, \`codebuddy/<model>\`), with optional \`{ effort, ` +
     `readonly, timeout, cwd, ` +
     `instructions, description, schema, role }\`. Compose with plain JS \`await\`, \`if\`, ` +
     `\`Promise.all\`, and \`session.touches(globs)\`. Calling \`await coderAgent.run(prompt, ` +
@@ -178,7 +178,7 @@ export function renderAgyFlowSkill({
   const useInlineWait = platform === 'win32';
   const desc =
     'Programmable cross-harness workflows (`cospan-flow`). ' +
-    'Orchestrate `agy`, `codex`, `claude`, `dsh`, `grok`, and `pi` with `agent`, ' +
+    'Orchestrate `agy`, `codebuddy`, `codex`, `claude`, `dsh`, `grok`, and `pi` with `agent`, ' +
     '`synthesize`, ' +
     '`orchestrate`, and `refine` primitives out-of-process without bloating host context.';
   const launchSection = useInlineWait

@@ -10,6 +10,7 @@ export const COSPAN_BIN = path.join(ROOT_DIR, 'bin', 'cospan.mjs');
 export const MCP_SERVER = path.join(ROOT_DIR, 'src', 'mcp', 'cospan-mcp.mjs');
 export const FAKE_FILES = {
   agy: path.join(TESTS_DIR, 'fakes', 'fake-agy.mjs'),
+  codebuddy: path.join(TESTS_DIR, 'fakes', 'fake-codebuddy.mjs'),
   codex: path.join(TESTS_DIR, 'fakes', 'fake-codex.mjs'),
   claude: path.join(TESTS_DIR, 'fakes', 'fake-claude.mjs'),
   dsh: path.join(TESTS_DIR, 'fakes', 'fake-dsh.mjs'),

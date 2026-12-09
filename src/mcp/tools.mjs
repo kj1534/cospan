@@ -2,7 +2,7 @@ import { formatTextOutcome, runCliAsync, validateToolCwd } from './exec.mjs';
 import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
 
 // Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
-const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi'];
+const TARGET_ENUM = ['agy', 'codebuddy', 'codex', 'claude', 'dsh', 'grok', 'pi'];
 const EFFORT_ENUM = ['inherit', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const CWD_PROP = {
   type: 'string',
@@ -17,7 +17,8 @@ const EFFORT_PARAM_DESC =
   'Optional reasoning effort override. Pass separately instead of appending ' +
   'effort suffixes (such as -medium) to model. Supported levels vary by target `to`: ' +
   '`low`/`medium`/`high` are common; `xhigh` depends on the target; `minimal` is ' +
-  '`codex`/`pi` only; `off` is `dsh`/`pi` only; `max` is `claude`/`dsh`/`grok`/`pi` only. ' +
+  '`codex`/`codebuddy`/`pi` only; `off` is `dsh`/`pi` only; `max` is ' +
+  '`claude`/`dsh`/`grok`/`codebuddy`/`pi` only. ' +
   'For `pi`, `inherit` defers to its own thinking setting. Unsupported levels are rejected ' +
   'or mapped by the target driver.';
 
@@ -26,7 +27,8 @@ export const TOOLS = [
     name: 'cospan_send',
     description:
       'Launch an asynchronous background delegation job to an external headless harness ' +
-      '(`agy`, `codex`, `claude`, `dsh`, `grok`, or `pi`). Returns immediately with `job_id`; ' +
+      '(`agy`, `codebuddy`, `codex`, `claude`, `dsh`, `grok`, or `pi`). Returns immediately ' +
+      'with `job_id`; ' +
       'call `cospan_wait` next to collect its output.',
     inputSchema: {
       type: 'object',
@@ -181,7 +183,7 @@ export const TOOLS = [
     name: 'cospan_ask',
     description:
       'Run a fast, synchronous, read-only foreground Q&A check against ' +
-      '`agy`, `codex`, `claude`, `dsh`, `grok`, or `pi`.',
+      '`agy`, `codebuddy`, `codex`, `claude`, `dsh`, `grok`, or `pi`.',
     inputSchema: {
       type: 'object',
       properties: {
