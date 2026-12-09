@@ -151,6 +151,54 @@ export function resolveTargetBinary(targetId) {
   return null;
 }
 
+const NODE_SCRIPT_EXT = /\.(?:mjs|cjs|js)$/i;
+const NON_SCRIPT_EXT = /\.(?:exe|cmd|bat|com|ps1|dll|node)$/i;
+
+function hasNodeShebang(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(256);
+    const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
+    if (bytes < 2 || buf[0] !== 0x23 || buf[1] !== 0x21) return false;
+    const prefix = buf.subarray(0, bytes);
+    const newline = prefix.indexOf(0x0a);
+    if (newline === -1 && bytes === buf.length) return false;
+    const line = prefix.subarray(0, newline === -1 ? bytes : newline).toString('utf8');
+    if (line.includes('\0')) return false;
+    const tokens = line.slice(2).trim().split(/\s+/).filter(Boolean);
+    const base = (token) =>
+      path
+        .basename(token)
+        .replace(/\.exe$/i, '')
+        .toLowerCase();
+    if (tokens.length === 0) return false;
+    if (base(tokens[0]) === 'node') return true;
+    if (base(tokens[0]) !== 'env') return false;
+    const program = tokens.slice(1).find((token) => !token.startsWith('-'));
+    return !!program && base(program) === 'node';
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+function resolveShimScript(binary, rel, mentionsNode) {
+  const scriptPath = path.resolve(path.dirname(binary), rel);
+  let stat;
+  try {
+    stat = fs.statSync(scriptPath);
+  } catch {
+    return null;
+  }
+  if (!stat.isFile()) return null;
+  const ext = path.extname(scriptPath);
+  if (NON_SCRIPT_EXT.test(ext)) return null;
+  if (NODE_SCRIPT_EXT.test(ext)) return mentionsNode ? scriptPath : null;
+  return ext === '' && hasNodeShebang(scriptPath) ? scriptPath : null;
+}
+
 function unwrapNodeCmdShim(binary) {
   let fd;
   try {
@@ -158,12 +206,10 @@ function unwrapNodeCmdShim(binary) {
     const buf = Buffer.alloc(4096);
     const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
     const text = buf.subarray(0, bytes).toString('utf8');
-    if (!/node|%_prog%/i.test(text)) return null;
-    const match = /%(?:~)?dp0%[\\/]*([^"%*\r\n]+?\.(?:mjs|cjs|js))"?\s+%\*/i.exec(text);
+    const match = /%(?:~)?dp0%[\\/]*([^"%*\r\n]+?)"?\s+%\*/i.exec(text);
     if (!match) return null;
-    const rel = match[1].replaceAll('\\', '/').replace(/^\/+/, '');
-    const scriptPath = path.resolve(path.dirname(binary), rel);
-    return fs.existsSync(scriptPath) ? scriptPath : null;
+    const rel = match[1].trim().replaceAll('\\', '/').replace(/^\/+/, '');
+    return rel ? resolveShimScript(binary, rel, /node|%_prog%/i.test(text)) : null;
   } catch {
     return null;
   } finally {

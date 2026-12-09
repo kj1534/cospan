@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { installForCodexHost } from '../../src/hosts/install/installer.mjs';
+import { buildSpawnCommand } from '../../src/runtime/targets/registry.mjs';
 import {
   buildChildEnv,
   createCmdShimFixture,
@@ -188,3 +189,114 @@ test(
     }
   }
 );
+
+function writeCmdShim(dir, name, lines) {
+  const shimPath = path.join(dir, `${name}.cmd`);
+  fs.writeFileSync(shimPath, `${lines.join('\r\n')}\r\n`, 'utf8');
+  return shimPath;
+}
+
+function nodeShim(dir, name, relPath, { quoted = true, dp0 = '%dp0%', prog = true } = {}) {
+  const target = quoted ? `"${dp0}\\${relPath}"` : `${dp0}\\${relPath}`;
+  return writeCmdShim(dir, name, [
+    '@ECHO off',
+    'SETLOCAL',
+    ...(prog ? ['SET "_prog=node"', `"%_prog%" ${target} %*`] : [`${target} %*`]),
+  ]);
+}
+
+test('buildSpawnCommand unwraps extensionless Node .cmd shims via %dp0% and %~dp0%', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-extensionless-'));
+  try {
+    const binDir = path.join(root, 'bin');
+    const pkgBin = path.join(root, 'pkg', 'bin');
+    const spacedBin = path.join(root, 'my cli', 'bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.mkdirSync(pkgBin, { recursive: true });
+    fs.mkdirSync(spacedBin, { recursive: true });
+
+    const envNode = path.join(pkgBin, 'cli');
+    fs.writeFileSync(envNode, '#!/usr/bin/env node\nprocess.stdout.write("ok");\n', 'utf8');
+    const shimA = nodeShim(binDir, 'quoted', path.join('..', 'pkg', 'bin', 'cli'));
+    const resA = buildSpawnCommand(shimA, ['--flag', 'a b']);
+    assert.equal(resA.cmd, process.execPath);
+    assert.equal(resA.args[0], path.resolve(envNode));
+    assert.deepEqual(resA.args.slice(1), ['--flag', 'a b']);
+    assert.equal(resA.windowsVerbatimArguments, false);
+
+    const directNode = path.join(spacedBin, 'tool');
+    fs.writeFileSync(directNode, '#!/usr/local/bin/node\n', 'utf8');
+    const shimB = nodeShim(binDir, 'unquoted', path.join('..', 'my cli', 'bin', 'tool'), {
+      quoted: false,
+      dp0: '%~dp0%',
+      prog: false,
+    });
+    const resB = buildSpawnCommand(shimB, ['arg']);
+    assert.equal(resB.cmd, process.execPath);
+    assert.equal(resB.args[0], path.resolve(directNode));
+    assert.deepEqual(resB.args.slice(1), ['arg']);
+
+    const envNodeSpaced = path.join(spacedBin, 'env tool');
+    fs.writeFileSync(envNodeSpaced, '#!/usr/bin/env -S node --no-warnings\n', 'utf8');
+    const shimC = nodeShim(binDir, 'spaced', path.join('..', 'my cli', 'bin', 'env tool'));
+    const resC = buildSpawnCommand(shimC, []);
+    assert.equal(resC.cmd, process.execPath);
+    assert.equal(resC.args[0], path.resolve(envNodeSpaced));
+  } finally {
+    rmTree(root);
+  }
+});
+
+test('buildSpawnCommand does not unwrap non-Node or missing extensionless shim targets', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-non-node-'));
+  try {
+    const binDir = path.join(root, 'bin');
+    fs.mkdirSync(binDir, { recursive: true });
+
+    const shellScript = path.join(binDir, 'shell-cli');
+    fs.writeFileSync(shellScript, '#!/bin/sh\necho hi\n', 'utf8');
+    const shellShim = nodeShim(binDir, 'shell', 'shell-cli');
+
+    const pythonScript = path.join(binDir, 'py-cli');
+    fs.writeFileSync(pythonScript, '#!/usr/bin/env python\nprint("hi")\n', 'utf8');
+    const pythonShim = nodeShim(binDir, 'python', 'py-cli');
+
+    const elfFile = path.join(binDir, 'elf-cli');
+    fs.writeFileSync(elfFile, Buffer.from([0x00, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x00]));
+
+    const binaryShim = nodeShim(binDir, 'binary', 'elf-cli');
+    const missingShim = nodeShim(binDir, 'missing', 'does-not-exist');
+
+    for (const shim of [shellShim, pythonShim, binaryShim, missingShim]) {
+      const res = buildSpawnCommand(shim, ['--check']);
+      assert.notEqual(res.cmd, process.execPath, `${path.basename(shim)} must not unwrap`);
+      if (process.platform === 'win32') {
+        assert.match(res.cmd, /cmd(?:\.exe)?$/i);
+        assert.equal(res.windowsVerbatimArguments, true);
+      } else {
+        assert.equal(res.cmd, shim);
+      }
+    }
+  } finally {
+    rmTree(root);
+  }
+});
+
+test('buildSpawnCommand keeps unwrapping .mjs, .cjs, and .js .cmd shims', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-ext-'));
+  try {
+    for (const ext of ['mjs', 'cjs', 'js']) {
+      const scriptsDir = path.join(root, 'scripts');
+      fs.mkdirSync(scriptsDir, { recursive: true });
+      const script = path.join(scriptsDir, `tool-${ext}.${ext}`);
+      fs.writeFileSync(script, 'process.exit(0);\n', 'utf8');
+      const shim = writeNpmCmdShim(root, `tool-${ext}`, `scripts\\tool-${ext}.${ext}`);
+      const res = buildSpawnCommand(shim, ['--x']);
+      assert.equal(res.cmd, process.execPath, `.${ext} shim should unwrap`);
+      assert.equal(res.args[0], script);
+      assert.deepEqual(res.args.slice(1), ['--x']);
+    }
+  } finally {
+    rmTree(root);
+  }
+});
