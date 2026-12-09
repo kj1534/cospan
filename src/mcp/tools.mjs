@@ -17,8 +17,16 @@ const ACCOUNT_PROP = {
 const NO_TOOLS_PROP = {
   type: 'boolean',
   description:
-    'Set true to disable tools and MCP on pi, or built-in tools on codebuddy and claude. ' +
+    'Set true to disable all built-in tools and MCP servers on pi, codebuddy, and claude. ' +
     'Mutually exclusive with readonly. Other targets reject this option.',
+};
+const RESTRICTED_PROP = {
+  type: 'boolean',
+  description:
+    'Set true to opt into target-specific restriction: OS sandbox on codex/dsh, ' +
+    'sandbox/restricted mode on agy/claude/grok, `--permission-mode` approval restriction ' +
+    'on codebuddy (not an OS sandbox), and no effect on writable pi turns. ' +
+    'false/omitted uses cospan config default ("unrestricted").',
 };
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
@@ -56,12 +64,7 @@ export const TOOLS = [
             'false (default) allows workspace edits.',
         },
         no_tools: NO_TOOLS_PROP,
-        restricted: {
-          type: 'boolean',
-          description:
-            'Set true to opt into OS sandboxing; ' +
-            'false/omitted uses cospan config default ("unrestricted").',
-        },
+        restricted: RESTRICTED_PROP,
         raw: {
           type: 'boolean',
           description: 'Set true to skip the cospan protocol envelope and send raw prompt text.',
@@ -154,7 +157,10 @@ export const TOOLS = [
         },
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing on the continued turn.',
+          description:
+            'Optional override to opt into target-specific restriction on the continued turn ' +
+            '(OS sandbox on codex/dsh; sandbox/restricted mode on agy/claude/grok; ' +
+            '`--permission-mode` approval restriction on codebuddy; no effect on pi).',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -214,7 +220,10 @@ export const TOOLS = [
         no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
-          description: 'Optional override to opt into OS sandboxing.',
+          description:
+            'Optional override to opt into target-specific restriction (OS sandbox on ' +
+            'codex/dsh; sandbox/restricted mode on agy/claude/grok; `--permission-mode` ' +
+            'approval restriction on codebuddy; no effect on pi).',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -350,12 +359,40 @@ const TOOL_HANDLERS = {
   },
 };
 
+const BOOLEAN_TOOL_OPTIONS = ['no_tools', 'readonly', 'restricted', 'raw'];
+const UNSUPPORTED_TOOL_OPTIONS = {
+  cospan_continue: ['readonly', 'raw'],
+};
+
+function validateToolArguments(name, args) {
+  for (const key of BOOLEAN_TOOL_OPTIONS) {
+    if (args[key] !== undefined && typeof args[key] !== 'boolean') {
+      return `\`${key}\` must be a boolean (received ${typeof args[key]})`;
+    }
+  }
+  if (args.no_tools === true && args.readonly === true) {
+    return '`no_tools` and `readonly` cannot both be true';
+  }
+  if (args.account !== undefined && typeof args.account !== 'string') {
+    return '`account` must be a string alias';
+  }
+  const unsupported = (UNSUPPORTED_TOOL_OPTIONS[name] || []).find((key) => args[key] !== undefined);
+  if (unsupported) {
+    return `\`${name}\` does not support \`${unsupported}\`; omit it or use \`cospan_send\``;
+  }
+  return null;
+}
+
 export async function callTool(cospanBin, name, args = {}, options = {}) {
   const handler = Object.prototype.hasOwnProperty.call(TOOL_HANDLERS, name)
     ? TOOL_HANDLERS[name]
     : null;
   if (!handler) {
     throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
+  }
+  const argError = validateToolArguments(name, args || {});
+  if (argError) {
+    return { isError: true, content: [{ type: 'text', text: `cospan: ${argError}` }] };
   }
   const cwdCheck = validateToolCwd(args?.cwd);
   if (!cwdCheck.ok) {

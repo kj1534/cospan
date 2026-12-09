@@ -199,7 +199,7 @@ test('doctor discovers Pi and checks its help contract offline', (t) => {
   assert.equal(report.targets.pi.binary, FAKE_FILES.pi);
   assert.equal(report.targets.pi.version, '1.7.0-fake');
   assert.equal(report.contracts.pi.ok, true);
-  assert.equal(report.contracts.pi.verified_flags, 10);
+  assert.equal(report.contracts.pi.verified_flags, 9);
 });
 
 test('MCP accepts Pi and forwards thinking overrides to ask and send', async (t) => {

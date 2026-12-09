@@ -156,6 +156,35 @@ function isPermissionMode(value) {
   return value === 'restricted' || value === 'unrestricted';
 }
 
+// Workspace config is untrusted input from a cloned repo: it may tune models/effort/permissions
+// but must never define credentials or select a named account.
+const TRUSTED_ACCOUNT_SCOPES = new Set(['legacy_global', 'global', 'trajectory', 'explicit']);
+
+function stripAccountFromDefaults(defaults) {
+  if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) return defaults;
+  const out = {};
+  for (const [targetId, vals] of Object.entries(defaults)) {
+    if (!vals || typeof vals !== 'object' || Array.isArray(vals)) {
+      out[targetId] = vals;
+      continue;
+    }
+    const rest = {};
+    for (const [key, value] of Object.entries(vals)) {
+      if (key !== 'account') rest[key] = value;
+    }
+    out[targetId] = rest;
+  }
+  return out;
+}
+
+function sanitizeLayerForScope(layer, scope) {
+  if (TRUSTED_ACCOUNT_SCOPES.has(scope)) return layer;
+  const out = { ...layer };
+  delete out.accounts;
+  if (Object.hasOwn(out, 'defaults')) out.defaults = stripAccountFromDefaults(out.defaults);
+  return out;
+}
+
 function readJsonIfExists(filePath) {
   if (!filePath || !fs.existsSync(filePath)) return null;
   try {
@@ -189,21 +218,22 @@ function mergeGroupWithProvenance({
 
 function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
   if (!layer || typeof layer !== 'object') return { merged: base, keys: [] };
+  const safeLayer = sanitizeLayerForScope(layer, scope);
   const out = structuredClone(base);
   const keys = [];
-  if (isPermissionMode(layer.permissions)) {
-    out.permissions = layer.permissions;
-    overrides.permissions = { value: layer.permissions, source: filePath, scope };
+  if (isPermissionMode(safeLayer.permissions)) {
+    out.permissions = safeLayer.permissions;
+    overrides.permissions = { value: safeLayer.permissions, source: filePath, scope };
     keys.push('permissions');
   }
-  if (typeof layer.updateCheck === 'boolean') {
-    out.updateCheck = layer.updateCheck;
-    overrides.updateCheck = { value: layer.updateCheck, source: filePath, scope };
+  if (typeof safeLayer.updateCheck === 'boolean') {
+    out.updateCheck = safeLayer.updateCheck;
+    overrides.updateCheck = { value: safeLayer.updateCheck, source: filePath, scope };
     keys.push('updateCheck');
   }
   mergeGroupWithProvenance({
     targetGroup: out.defaults,
-    incomingGroup: layer.defaults,
+    incomingGroup: safeLayer.defaults,
     prefix: 'defaults',
     filePath,
     scope,
@@ -212,7 +242,7 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
   });
   mergeGroupWithProvenance({
     targetGroup: out.mappings,
-    incomingGroup: layer.mappings,
+    incomingGroup: safeLayer.mappings,
     prefix: 'mappings',
     filePath,
     scope,
@@ -221,7 +251,7 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
   });
   mergeGroupWithProvenance({
     targetGroup: out.accounts,
-    incomingGroup: layer.accounts,
+    incomingGroup: safeLayer.accounts,
     prefix: 'accounts',
     filePath,
     scope,
@@ -328,6 +358,7 @@ function normalizeAccountEnv(entry, pathFields, label) {
       }
       env[envKey] = value.trim();
     }
+    canonicalizeEnvKey(env, envKey);
     if (Object.hasOwn(env, envKey) && !path.isAbsolute(env[envKey])) {
       throw new Error(`${label} "${envKey}" must be an absolute path`);
     }
@@ -335,14 +366,31 @@ function normalizeAccountEnv(entry, pathFields, label) {
   return Object.keys(env).length ? env : null;
 }
 
+function envKeyMatch(env, key) {
+  return (
+    Object.keys(env).find((candidate) => candidate.toLowerCase() === key.toLowerCase()) || null
+  );
+}
+
+function hasEnvKey(env, key) {
+  return envKeyMatch(env, key) !== null;
+}
+
+function canonicalizeEnvKey(env, key) {
+  for (const candidate of Object.keys(env)) {
+    if (candidate === key || candidate.toLowerCase() !== key.toLowerCase()) continue;
+    if (!Object.hasOwn(env, key)) env[key] = env[candidate];
+    delete env[candidate];
+  }
+}
+
 export function resolveTargetAccount({ targetId, account, config, prior = null } = {}) {
   const effective = config ?? loadEffectiveConfig().config;
-  const priorAccount = prior?.account;
   const raw =
     account !== undefined
       ? account
-      : priorAccount !== undefined
-        ? priorAccount
+      : prior
+        ? (prior.account ?? null)
         : effective.defaults?.[targetId]?.account;
   const alias = raw == null ? '' : String(raw).trim();
   if (!alias || alias === 'default' || alias === 'inherit') {
@@ -358,6 +406,70 @@ export function resolveTargetAccount({ targetId, account, config, prior = null }
   }
   const env = normalizeAccountEnv(targetAccounts[alias], ACCOUNT_PATH_FIELDS.get(targetId), label);
   return { account: alias, env, fileAuth: targetId === 'codex' };
+}
+
+const CONFLICTING_AUTH_ENV = {
+  codex: ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN'],
+  codebuddy: ['CODEBUDDY_API_KEY', 'CODEBUDDY_AUTH_TOKEN'],
+};
+
+function fileAuthEnvKey(targetId) {
+  if (targetId === 'codex') return 'CODEX_HOME';
+  if (targetId === 'codebuddy') return 'CODEBUDDY_AUTH_FILE_PATH';
+  return null;
+}
+
+/**
+ * Build a child environment for a named account. File-based accounts own their credentials, so
+ * ambient API-key variables are dropped unless the account explicitly re-specifies them.
+ */
+export function buildAccountEnv(baseEnv, targetId, accountInfo, extraEnv = null) {
+  const accountEnv = accountInfo?.env || null;
+  if (!accountEnv && !extraEnv) return baseEnv;
+  const out = { ...baseEnv, ...accountEnv, ...extraEnv };
+  const pathKey = fileAuthEnvKey(targetId);
+  if (!accountEnv || !pathKey || !hasEnvKey(accountEnv, pathKey)) return out;
+  for (const key of CONFLICTING_AUTH_ENV[targetId] || []) {
+    if (hasEnvKey(accountEnv, key)) continue;
+    for (const candidate of Object.keys(out)) {
+      if (candidate.toLowerCase() === key.toLowerCase()) delete out[candidate];
+    }
+  }
+  return out;
+}
+
+function ambientCodexHome() {
+  return process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+}
+
+/** Non-secret, stable identity for a normalized CODEX_HOME path. */
+export function codexHomeFingerprint(codexHomePath) {
+  return createHash('sha256').update(path.resolve(codexHomePath)).digest('hex').slice(0, 16);
+}
+
+export function resolveCodexHomeForAccount(account, config) {
+  const resolved = resolveTargetAccount({ targetId: 'codex', account, config });
+  return path.resolve(resolved.env?.CODEX_HOME || ambientCodexHome());
+}
+
+/**
+ * Codex stores each thread under a single `CODEX_HOME`. Refuse to resume a session from a
+ * different account/home instead of silently asking Codex to open a missing thread.
+ */
+export function assertCompatibleContinuationAccount({ targetId, prior, account, config } = {}) {
+  if (targetId !== 'codex' || !prior) return;
+  const priorAlias = prior.account ?? 'default';
+  const nextAlias = account !== undefined ? account : priorAlias;
+  const priorHash =
+    prior.codex_home_hash || codexHomeFingerprint(resolveCodexHomeForAccount(priorAlias, config));
+  const nextHash = codexHomeFingerprint(resolveCodexHomeForAccount(nextAlias, config));
+  if (priorHash === nextHash) return;
+  const jobRef = prior.id ? `job ${prior.id}` : 'this codex session';
+  throw new Error(
+    `${jobRef} belongs to CODEX_HOME for account "${priorAlias}", but the new turn would ` +
+      `use "${nextAlias}". Codex sessions cannot move between CODEX_HOME values; start a ` +
+      'fresh `send` or `restart` (or a new flow agent turn) instead.'
+  );
 }
 
 export function resolveEffectivePermissions(

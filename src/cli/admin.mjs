@@ -7,6 +7,7 @@ import { runInstall } from '../hosts/install/installer.mjs';
 import { excerpt } from '../runtime/observation.mjs';
 import { buildSpawnCommand, discoverAllTargets } from '../runtime/targets/registry.mjs';
 import {
+  buildAccountEnv,
   cospanHomeDir,
   globalConfigFilePath,
   loadEffectiveConfig,
@@ -58,8 +59,7 @@ function pingTarget(targetId, binary, config) {
     permissions,
     fileAuth: accountInfo.fileAuth,
   });
-  const childEnv =
-    accountInfo.env || inv.env ? { ...process.env, ...accountInfo.env, ...inv.env } : process.env;
+  const childEnv = buildAccountEnv(process.env, targetId, accountInfo, inv.env);
   const spawnCmd = buildSpawnCommand(binary, inv.args);
   const t0 = Date.now();
   return new Promise((resolve) => {

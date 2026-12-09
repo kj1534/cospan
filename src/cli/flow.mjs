@@ -380,8 +380,17 @@ function buildSpawnPrompt(worker, task) {
   return parts.join('\n\n');
 }
 
+function rejectFlowSpawnAccessFlags(opts) {
+  if (!opts.noTools && !opts.readonly) return;
+  die(
+    '`cospan flow spawn` uses worker roster access settings; ' +
+      'omit `--no-tools` and `--readonly`'
+  );
+}
+
 function cmdFlowSpawn(opts, workerName) {
   if (!workerName) die('`cospan flow spawn` requires `<worker-name>`');
+  rejectFlowSpawnAccessFlags(opts);
   const cwd = process.cwd();
   const currentRoot = repoRoot(cwd);
   const task = readTaskPrompt(opts);

@@ -278,6 +278,73 @@ test('Pi context overflow recovers through compaction before settling', () => {
   });
 });
 
+test('Pi length stop without recovery fails instead of returning truncated text', () => {
+  const truncated = {
+    role: 'assistant',
+    content: [{ type: 'text', text: 'Partial answer' }],
+    stopReason: 'length',
+  };
+  const events = [
+    { type: 'session', id: 'session-length-only' },
+    { type: 'turn_start' },
+    textDelta('Partial answer'),
+    { type: 'message_end', message: truncated },
+    { type: 'turn_end', message: truncated },
+    { type: 'agent_end', messages: [truncated], willRetry: false },
+    { type: 'agent_settled', aborted: false },
+  ];
+  const session = piDriver.createStreamSession();
+  for (const event of events) session.acceptEvent(event);
+  const { ok, reason, payload, streamFailure } = session.finalize(0);
+  assert.equal(ok, false);
+  assert.equal(reason, 'target_error');
+  assert.equal(payload, null);
+  assert.match(streamFailure, /stop reason "length"/);
+  assert.throws(
+    () => piDriver.parseForegroundOutput({ stdout: ndjson(events), exitCode: 0 }),
+    /stop reason "length"/
+  );
+});
+
+test('Pi keeps a completed answer when only post-turn compaction fails', () => {
+  const complete = {
+    role: 'assistant',
+    content: [{ type: 'text', text: 'Complete answer' }],
+    stopReason: 'stop',
+    usage,
+  };
+  const events = [
+    { type: 'session', id: 'session-post-compact' },
+    { type: 'turn_start' },
+    textDelta('Complete answer'),
+    { type: 'message_end', message: complete },
+    { type: 'turn_end', message: complete },
+    { type: 'agent_end', messages: [complete], willRetry: false },
+    { type: 'compaction_start' },
+    { type: 'compaction_end', errorMessage: 'Post-turn compaction failed: overloaded' },
+    { type: 'agent_settled', aborted: false },
+  ];
+  const session = piDriver.createStreamSession();
+  for (const event of events) session.acceptEvent(event);
+  const snapshot = session.snapshot();
+  assert.ok(
+    snapshot.warnings.some((warning) => /Post-turn compaction failed/.test(warning)),
+    JSON.stringify(snapshot.warnings)
+  );
+  const { ok, reason, payload, streamFailure } = session.finalize(0);
+  assert.equal(ok, true);
+  assert.equal(reason, null);
+  assert.equal(streamFailure, null);
+  assert.equal(payload.response, 'Complete answer');
+  assert.equal(payload.conversation_id, 'session-post-compact');
+  assert.deepEqual(piDriver.parseForegroundOutput({ stdout: ndjson(events), exitCode: 0 }), {
+    response: 'Complete answer',
+    conversationId: 'session-post-compact',
+    usage,
+    native: { target: 'pi', exit_code: 0, stop_reason: 'stop' },
+  });
+});
+
 test('Pi failed compaction after a length stop surfaces as a target failure', () => {
   const truncated = {
     role: 'assistant',
@@ -391,7 +458,7 @@ test('Pi help exposes the expected 1.7.0 CLI flags', () => {
   assert.deepEqual(checkTargetCliContract('pi', FAKE_FILES.pi), {
     ok: true,
     probes_checked: 1,
-    verified_flags: 10,
+    verified_flags: 9,
     missing_flags: [],
     error: null,
   });

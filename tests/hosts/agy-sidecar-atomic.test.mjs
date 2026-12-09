@@ -49,8 +49,12 @@ test('installForAgyHost atomically updates sidecar.json and enforces boundary sa
     assert.equal(fs.readFileSync(path.join(mixedDir, 'marker.txt'), 'utf8'), 'keep');
     assert.equal(fs.existsSync(path.join(thirdDir, 'sidecar.json')), true);
     assert.equal(fs.existsSync(legacyDir), true);
+    const sibling = path.join(path.dirname(sidecarsRoot), 'x');
+    fs.mkdirSync(sibling, { recursive: true });
+    fs.writeFileSync(path.join(sibling, 'keep.txt'), 'sibling');
     pruneLegacyAgySidecars(sidecarsRoot, ['legacy_board', 'COSPAN_BOARD', 'cospan_board', '../x']);
     assert.equal(fs.existsSync(legacyDir), false);
+    assert.equal(fs.readFileSync(path.join(sibling, 'keep.txt'), 'utf8'), 'sibling');
     assert.equal(fs.readFileSync(path.join(mixedDir, 'marker.txt'), 'utf8'), 'keep');
     assert.equal(fs.existsSync(path.join(thirdDir, 'sidecar.json')), true);
     assert.equal(JSON.parse(fs.readFileSync(sidecarPath, 'utf8')).display_name, 'Cospan');
@@ -61,6 +65,11 @@ test('installForAgyHost atomically updates sidecar.json and enforces boundary sa
     fs.writeFileSync(path.join(outside, 'keep.txt'), 'safe');
     const mk = (n) => path.join(tmp, `plugins-${n}`, 'cospan', 'sidecars');
     const [scA, scB, scC] = ['a', 'b', 'c'].map(mk);
+    for (const n of ['a', 'b', 'c']) {
+      const skills = path.join(tmp, `plugins-${n}`, 'cospan', 'skills');
+      fs.mkdirSync(skills, { recursive: true });
+      fs.writeFileSync(path.join(skills, 'keep.txt'), `keep-${n}`);
+    }
     fs.mkdirSync(path.dirname(scA), { recursive: true });
     fs.symlinkSync(outside, scA, linkType);
     fs.mkdirSync(scB, { recursive: true });
@@ -74,6 +83,10 @@ test('installForAgyHost atomically updates sidecar.json and enforces boundary sa
     ]) {
       const pluginsRoot = path.join(tmp, `plugins-${n}`);
       assert.throws(() => installForAgyHost({ discovered: AGY_DISCOVERED, pluginsRoot }), re);
+      assert.equal(
+        fs.readFileSync(path.join(pluginsRoot, 'cospan', 'skills', 'keep.txt'), 'utf8'),
+        `keep-${n}`
+      );
     }
     fs.symlinkSync(outside, path.join(scB, 'legacy_link'), linkType);
     for (const args of [
@@ -84,6 +97,7 @@ test('installForAgyHost atomically updates sidecar.json and enforces boundary sa
       pruneLegacyAgySidecars(...args);
     }
     assert.equal(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8'), 'safe');
+    assert.equal(fs.readFileSync(path.join(sibling, 'keep.txt'), 'utf8'), 'sibling');
 
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       const priorText = fs.readFileSync(sidecarPath, 'utf8');

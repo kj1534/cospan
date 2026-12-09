@@ -15,9 +15,14 @@ export const MOUNTABLE_TARGET_IDS = listActiveTargetIds();
 
 const NO_TOOLS_TARGETS = new Set(['claude', 'codebuddy', 'pi']);
 const NO_TOOLS_DETAIL = {
-  claude: 'Claude Code runs with an empty `--tools` allowlist, so no built-in tools are available.',
+  claude:
+    'Claude Code runs with an empty `--tools` allowlist and `--strict-mcp-config`, ' +
+    'so no built-in tools or MCP servers are available. If enterprise-managed MCP policy ' +
+    'rejects `--strict-mcp-config`, the upstream CLI error is surfaced instead of a `done` ' +
+    'result.',
   codebuddy:
-    'CodeBuddy runs with an empty `--tools` allowlist, so no built-in tools are available.',
+    'CodeBuddy runs with an empty `--tools` allowlist and `--strict-mcp-config`, ' +
+    'so no built-in tools or MCP servers are available.',
   pi: 'Pi runs with `--no-tools --no-mcp`, so no file, shell, or MCP tools are available.',
 };
 
@@ -50,7 +55,8 @@ const TARGET_DOCS = {
     permissionBoundary: 'CodeBuddy tool permission modes',
     permissionsNote:
       '`restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. ' +
-      'Read-only runs deny `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`. ' +
+      'Read-only runs and `ask` pass `--tools Read,Glob,Grep` plus `--strict-mcp-config`, ' +
+      'so file-mutating tools and configured MCP servers stay unavailable. ' +
       'This does not create an OS sandbox.',
   },
   claude: {

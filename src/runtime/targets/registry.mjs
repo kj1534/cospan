@@ -240,22 +240,133 @@ function resolveShimScript(binary, rel, mentionsNode) {
   return ext === '' && hasNodeShebang(scriptPath) ? scriptPath : null;
 }
 
+const ALLOWED_SHIM_SET_VARS = new Set(['dp0', '_prog', 'pathext']);
+const DP0_VAR = /(?:%~dp0(?!%)|%dp0%)/i;
+const NPM_BOILERPLATE_PREFIX =
+  /^endlocal\s*&\s*goto\s+#_undefined_#\s+2>\s*nul\s*\|\|\s*title\s+%comspec%\s*&/i;
+const SHIM_BOILERPLATE_PATTERNS = [
+  /^@echo\s+off$/i,
+  /^goto\s+\S+$/i,
+  /^:[^:\s]+$/,
+  /^setlocal(?:\s+.*)?$/i,
+  /^endlocal$/i,
+  /^exit\s+\/b(?:\s+\d+)?$/i,
+  /^call\s+:[^:\s]+$/i,
+  /^if\s+exist\s+.+\(\s*$/i,
+  /^\)\s*else\s*\(\s*$/i,
+  /^\)$/,
+];
+
+function tokenizeCmdSegment(segment) {
+  const tokens = [];
+  let current = '';
+  let quoted = false;
+  let started = false;
+  for (const ch of segment) {
+    if (ch === '"') {
+      quoted = !quoted;
+      started = true;
+      continue;
+    }
+    if (!quoted && /\s/.test(ch)) {
+      if (started) {
+        tokens.push(current);
+        current = '';
+        started = false;
+      }
+      continue;
+    }
+    current += ch;
+    started = true;
+  }
+  if (quoted) return null;
+  if (started) tokens.push(current);
+  return tokens;
+}
+
+function parseShimSetLine(line) {
+  const match =
+    /^SET\s+(?:"([A-Za-z_][A-Za-z0-9_]*)=([^"]*)"|([A-Za-z_][A-Za-z0-9_]*)=(.*))$/i.exec(line);
+  if (!match) return null;
+  const name = (match[1] || match[3]).toLowerCase();
+  const value = (match[1] ? match[2] : match[4]).trim();
+  return { name, value };
+}
+
+function readShimInvocation(text) {
+  const setValues = new Map();
+  let command = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const assignment = parseShimSetLine(line);
+    if (assignment) {
+      if (!ALLOWED_SHIM_SET_VARS.has(assignment.name)) return null;
+      setValues.set(assignment.name, assignment.value);
+      continue;
+    }
+    if (line.includes('%*')) {
+      if (command !== null) return null;
+      command = line;
+      continue;
+    }
+    if (!SHIM_BOILERPLATE_PATTERNS.some((pattern) => pattern.test(line))) return null;
+  }
+  return command ? { command, setValues } : null;
+}
+
+function isNodeProgramToken(token, setValues) {
+  const lower = token.toLowerCase();
+  if (lower === 'node' || lower === 'node.exe') return true;
+  if (lower !== '%_prog%') return false;
+  const value = (setValues.get('_prog') || '').toLowerCase();
+  if (value === 'node' || value === 'node.exe') return true;
+  return DP0_VAR.test(value) && /node\.exe"?$/.test(value);
+}
+
+function shimScriptRel(token) {
+  const match = /^(?:%~dp0(?!%)|%dp0%)[\\/]*(.+)$/i.exec(token);
+  if (!match) return null;
+  const rel = match[1].replaceAll('\\', '/').replace(/^\/+/, '');
+  if (!rel || /[%!]/.test(rel)) return null;
+  return rel;
+}
+
+function parseShimCommand(command, setValues) {
+  const star = command.indexOf('%*');
+  if (star === -1 || command.slice(star + 2).trim()) return null;
+  let head = command.slice(0, star).trim();
+  const withoutPrefix = head.replace(NPM_BOILERPLATE_PREFIX, '').trim();
+  if (withoutPrefix !== head) head = withoutPrefix;
+  if (/[&|]/.test(head)) return null;
+  const tokens = tokenizeCmdSegment(head);
+  if (!tokens || tokens.length < 1) return null;
+  if (tokens.length === 1) {
+    const rel = shimScriptRel(tokens[0]);
+    return rel ? { rel, nodeArgs: [], mentionsNode: false } : null;
+  }
+  if (!isNodeProgramToken(tokens[0], setValues)) return null;
+  const scriptIdx = tokens.findIndex((token, index) => index > 0 && DP0_VAR.test(token));
+  if (scriptIdx < 1 || scriptIdx !== tokens.length - 1) return null;
+  const nodeArgs = tokens.slice(1, scriptIdx);
+  if (!nodeArgs.every((arg) => arg.startsWith('-') && !/[%!]/.test(arg))) return null;
+  const rel = shimScriptRel(tokens[scriptIdx]);
+  return rel ? { rel, nodeArgs, mentionsNode: true } : null;
+}
+
 function unwrapNodeCmdShim(binary) {
-  let fd;
+  let text;
   try {
-    fd = fs.openSync(binary, 'r');
-    const buf = Buffer.alloc(4096);
-    const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
-    const text = buf.subarray(0, bytes).toString('utf8');
-    const match = /%(?:~)?dp0%[\\/]*([^"%*\r\n]+?)"?\s+%\*/i.exec(text);
-    if (!match) return null;
-    const rel = match[1].trim().replaceAll('\\', '/').replace(/^\/+/, '');
-    return rel ? resolveShimScript(binary, rel, /node|%_prog%/i.test(text)) : null;
+    text = fs.readFileSync(binary, 'utf8');
   } catch {
     return null;
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
   }
+  const invocation = readShimInvocation(text);
+  if (!invocation) return null;
+  const parsed = parseShimCommand(invocation.command, invocation.setValues);
+  if (!parsed) return null;
+  const scriptPath = resolveShimScript(binary, parsed.rel, parsed.mentionsNode);
+  return scriptPath ? { scriptPath, nodeArgs: parsed.nodeArgs } : null;
 }
 
 function quoteCmdArg(value) {
@@ -294,7 +405,7 @@ export function buildSpawnCommand(binary, args, platform = process.platform, env
     if (unwrapped) {
       return {
         cmd: process.execPath,
-        args: [unwrapped, ...args],
+        args: [...unwrapped.nodeArgs, unwrapped.scriptPath, ...args],
         windowsVerbatimArguments: false,
       };
     }

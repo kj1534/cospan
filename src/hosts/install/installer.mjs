@@ -159,6 +159,10 @@ export function installForAgyHost({
     path.join(os.homedir(), '.gemini', 'config', 'plugins'),
 }) {
   const pluginDir = path.join(pluginsRoot, 'cospan');
+  const sidecarsRoot = path.join(pluginDir, 'sidecars');
+  const sidecarDir = path.join(sidecarsRoot, 'cospan_board');
+  assertSafeRealDirectory(sidecarsRoot);
+  assertSafeRealDirectory(sidecarDir);
   const skillsRoot = path.join(pluginDir, 'skills');
   fs.rmSync(skillsRoot, { recursive: true, force: true });
   fs.mkdirSync(skillsRoot, { recursive: true });
@@ -185,10 +189,6 @@ export function installForAgyHost({
     renderAgyHostJobsSkill({ cospanBin, platform })
   );
 
-  const sidecarsRoot = path.join(pluginDir, 'sidecars');
-  const sidecarDir = path.join(sidecarsRoot, 'cospan_board');
-  assertSafeRealDirectory(sidecarsRoot);
-  assertSafeRealDirectory(sidecarDir);
   const sidecarPath = path.join(sidecarDir, 'sidecar.json');
   writeJsonFileAtomic(sidecarPath, renderAgySidecarManifest());
   pruneLegacyAgySidecars(sidecarsRoot);

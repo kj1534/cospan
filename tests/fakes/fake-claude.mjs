@@ -5,7 +5,7 @@ import path from 'node:path';
 const HELP_TEXT = [
   '--print --output-format --verbose --add-dir --resume --model --effort',
   '--permission-mode --permission-prompts --dangerously-skip-permissions',
-  '--restricted --disallowed-tools --no-session-persistence --tools',
+  '--restricted --disallowed-tools --no-session-persistence --tools --strict-mcp-config',
 ].join(' ');
 
 function parseFakeClaudeArgs(argv) {
@@ -23,6 +23,7 @@ function parseFakeClaudeArgs(argv) {
     restricted: false,
     disallowedTools: '',
     tools: 'default',
+    strictMcp: false,
     noPersist: false,
     promptArg: null,
   };
@@ -47,6 +48,7 @@ function parseFakeClaudeArgs(argv) {
     else if (a === '--verbose') state.verbose = true;
     else if (a === '--dangerously-skip-permissions') state.skipPerms = true;
     else if (a === '--restricted') state.restricted = true;
+    else if (a === '--strict-mcp-config') state.strictMcp = true;
     else if (a === '--no-session-persistence') state.noPersist = true;
     else if (valueFlags[a]) valueFlags[a](argv[++i] || '');
     else if (!a.startsWith('-')) state.promptArg = a;
@@ -86,6 +88,11 @@ if (argv.includes('--help') || argv.includes('-h')) {
 const st = parseFakeClaudeArgs(argv);
 validateClaudeFlags(st);
 
+if (st.strictMcp && process.env.FAKE_CLAUDE_MCP_POLICY_ERROR === '1') {
+  process.stderr.write('Error: enterprise MCP policy forbids --strict-mcp-config\n');
+  process.exit(1);
+}
+
 if (process.env.FAKE_CLAUDE_UNAUTH === '1') {
   process.stderr.write('Not logged in · Please run /login\n');
   process.exit(1);
@@ -107,7 +114,8 @@ const summary =
   `Status: DONE\nclaude_model=${st.model} effort=${st.effort} perm_mode=${st.permMode} ` +
   `skip_perms=${st.skipPerms} restricted=${st.restricted} ` +
   `disallowed=${st.disallowedTools || 'none'} ` +
-  (st.tools === '' ? 'tools=none ' : '') +
+  `tools=${st.tools === '' ? 'none' : st.tools} ` +
+  `mcp=${st.strictMcp ? 'disabled' : 'enabled'} ` +
   `resumed=${Boolean(st.resumeId)} session=${sessionId}\nprompt_echo=${prompt}`;
 
 if (st.format === 'json') {

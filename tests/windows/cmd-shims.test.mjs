@@ -196,16 +196,24 @@ function writeCmdShim(dir, name, lines) {
   return shimPath;
 }
 
-function nodeShim(dir, name, relPath, { quoted = true, dp0 = '%dp0%', prog = true } = {}) {
+function nodeShim(
+  dir,
+  name,
+  relPath,
+  { quoted = true, dp0 = '%~dp0', prog = true, progFlags = '' } = {}
+) {
   const target = quoted ? `"${dp0}\\${relPath}"` : `${dp0}\\${relPath}`;
+  const invocation = prog
+    ? `"%_prog%"${progFlags ? ` ${progFlags}` : ''} ${target} %*`
+    : `${target} %*`;
   return writeCmdShim(dir, name, [
     '@ECHO off',
     'SETLOCAL',
-    ...(prog ? ['SET "_prog=node"', `"%_prog%" ${target} %*`] : [`${target} %*`]),
+    ...(prog ? ['SET "_prog=node"', invocation] : [invocation]),
   ]);
 }
 
-test('buildSpawnCommand unwraps extensionless Node .cmd shims via %dp0% and %~dp0%', () => {
+test('buildSpawnCommand unwraps extensionless Node .cmd shims via %~dp0 and %dp0%', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-extensionless-'));
   try {
     const binDir = path.join(root, 'bin');
@@ -224,11 +232,31 @@ test('buildSpawnCommand unwraps extensionless Node .cmd shims via %dp0% and %~dp
     assert.deepEqual(resA.args.slice(1), ['--flag', 'a b']);
     assert.equal(resA.windowsVerbatimArguments, false);
 
-    const directNode = path.join(spacedBin, 'tool');
+    const npmShim = nodeShim(binDir, 'npm-form', path.join('..', 'pkg', 'bin', 'cli'), {
+      dp0: '%dp0%',
+    });
+    const resNpm = buildSpawnCommand(npmShim, ['--flag']);
+    assert.equal(resNpm.cmd, process.execPath);
+    assert.equal(resNpm.args[0], path.resolve(envNode));
+
+    const flaggedShim = nodeShim(binDir, 'flagged', path.join('..', 'pkg', 'bin', 'cli'), {
+      progFlags: '--no-warnings --expose-gc',
+    });
+    const resFlagged = buildSpawnCommand(flaggedShim, ['--flag']);
+    assert.equal(resFlagged.cmd, process.execPath);
+    assert.deepEqual(resFlagged.args, [
+      '--no-warnings',
+      '--expose-gc',
+      path.resolve(envNode),
+      '--flag',
+    ]);
+
+    const plainBin = path.join(root, 'plain', 'bin');
+    fs.mkdirSync(plainBin, { recursive: true });
+    const directNode = path.join(plainBin, 'tool');
     fs.writeFileSync(directNode, '#!/usr/local/bin/node\n', 'utf8');
-    const shimB = nodeShim(binDir, 'unquoted', path.join('..', 'my cli', 'bin', 'tool'), {
+    const shimB = nodeShim(binDir, 'unquoted', path.join('..', 'plain', 'bin', 'tool'), {
       quoted: false,
-      dp0: '%~dp0%',
       prog: false,
     });
     const resB = buildSpawnCommand(shimB, ['arg']);
@@ -242,10 +270,157 @@ test('buildSpawnCommand unwraps extensionless Node .cmd shims via %dp0% and %~dp
     const resC = buildSpawnCommand(shimC, []);
     assert.equal(resC.cmd, process.execPath);
     assert.equal(resC.args[0], path.resolve(envNodeSpaced));
+
+    const directLauncher = path.join(binDir, 'launcher');
+    fs.writeFileSync(directLauncher, '#!/usr/bin/env node\n', 'utf8');
+    const directShim = writeCmdShim(binDir, 'direct-dp0', [
+      '@ECHO off',
+      'SETLOCAL',
+      'SET "_prog=node"',
+      '"%_prog%" "%~dp0launcher" %*',
+    ]);
+    const resDirect = buildSpawnCommand(directShim, ['--ok']);
+    assert.equal(resDirect.cmd, process.execPath);
+    assert.deepEqual(resDirect.args, [path.resolve(directLauncher), '--ok']);
+
+    const bogusShim = writeCmdShim(binDir, 'bogus-dp0', [
+      '@ECHO off',
+      'SETLOCAL',
+      'SET "_prog=node"',
+      '"%_prog%" "%~dp0%launcher" %*',
+    ]);
+    const resBogus = buildSpawnCommand(bogusShim, ['--ok']);
+    assert.notEqual(resBogus.cmd, process.execPath);
   } finally {
     rmTree(root);
   }
 });
+
+test('buildSpawnCommand refuses custom SET or trailing-argument .cmd shims', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-unsafe-'));
+  try {
+    const binDir = path.join(root, 'bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const script = path.join(binDir, 'cli');
+    fs.writeFileSync(script, '#!/usr/bin/env node\n', 'utf8');
+    const customEnv = writeCmdShim(binDir, 'custom-env', [
+      '@ECHO off',
+      'SETLOCAL',
+      'SET CUSTOM_ENV=1',
+      'SET "_prog=node"',
+      '"%_prog%" "%~dp0\\cli" %*',
+    ]);
+    const trailingArg = writeCmdShim(binDir, 'trailing-arg', [
+      '@ECHO off',
+      'SETLOCAL',
+      'SET "_prog=node"',
+      '"%_prog%" "%~dp0\\cli" --fixed %*',
+    ]);
+    for (const shim of [customEnv, trailingArg]) {
+      const res = buildSpawnCommand(shim, ['--check']);
+      assert.notEqual(res.cmd, process.execPath, `${path.basename(shim)} must not unwrap`);
+      if (process.platform === 'win32') {
+        assert.match(res.cmd, /cmd(?:\.exe)?$/i);
+        assert.equal(res.windowsVerbatimArguments, true);
+      } else {
+        assert.equal(res.cmd, shim);
+      }
+    }
+  } finally {
+    rmTree(root);
+  }
+});
+
+test('buildSpawnCommand rejects env expansion, cd, and chained .cmd shims', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-env-'));
+  try {
+    const binDir = path.join(root, 'bin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const script = path.join(binDir, 'cli');
+    fs.writeFileSync(script, '#!/usr/bin/env node\n', 'utf8');
+    const shims = [
+      writeCmdShim(binDir, 'env-option', [
+        '@ECHO off',
+        'SETLOCAL',
+        'SET "_prog=node"',
+        '"%_prog%" --flag=%MY_VAR% "%~dp0\\cli" %*',
+      ]),
+      writeCmdShim(binDir, 'env-script', [
+        '@ECHO off',
+        'SETLOCAL',
+        'SET "_prog=node"',
+        '"%_prog%" "%~dp0\\cli%MY_VAR%" %*',
+      ]),
+      writeCmdShim(binDir, 'standalone-cd', [
+        '@ECHO off',
+        'SETLOCAL',
+        'cd /d "%~dp0.."',
+        'SET "_prog=node"',
+        '"%_prog%" "%~dp0\\cli" %*',
+      ]),
+      writeCmdShim(binDir, 'chained-cd', [
+        '@ECHO off',
+        'SETLOCAL',
+        'SET "_prog=node"',
+        'cd /d "%~dp0.." && "%_prog%" "%~dp0\\cli" %*',
+      ]),
+      writeCmdShim(binDir, 'pushd', [
+        '@ECHO off',
+        'SETLOCAL',
+        'pushd "%~dp0.."',
+        'SET "_prog=node"',
+        '"%_prog%" "%~dp0\\cli" %*',
+      ]),
+    ];
+    for (const shim of shims) {
+      const res = buildSpawnCommand(shim, ['--check']);
+      assert.notEqual(res.cmd, process.execPath, `${path.basename(shim)} must not unwrap`);
+      if (process.platform === 'win32') {
+        assert.match(res.cmd, /cmd(?:\.exe)?$/i);
+        assert.equal(res.windowsVerbatimArguments, true);
+      } else {
+        assert.equal(res.cmd, shim);
+      }
+    }
+  } finally {
+    rmTree(root);
+  }
+});
+
+test(
+  'win32 .cmd shims: ask and send+wait unwrap a generated extensionless Node shim',
+  WIN_ONLY,
+  () => {
+    const fx = createCmdShimFixture('cospan-win-noext-');
+    try {
+      const noExt = path.join(fx.binDir, 'scripts', 'fake-pi-noext');
+      fs.copyFileSync(FAKE_FILES.pi, noExt);
+      fs.chmodSync(noExt, 0o755);
+      const shim = writeCmdShim(fx.binDir, 'pi-noext', [
+        '@ECHO off',
+        'SETLOCAL',
+        'SET "_prog=node"',
+        '"%_prog%" "%~dp0\\scripts\\fake-pi-noext" %*',
+      ]);
+      const env = { ...fx.env, PI_BIN: shim };
+      const ask = runCospan(['ask', '--to', 'pi', '--prompt', 'noext ask'], {
+        cwd: fx.repo,
+        env,
+      });
+      assert.equal(ask.code, 0, `ask failed: ${ask.stderr}\n${ask.stdout}`);
+      assert.match(ask.stdout, /pi_model=/);
+
+      const send = runCospan(['send', '--to', 'pi', '--wait', '--prompt', 'noext send'], {
+        cwd: fx.repo,
+        env,
+      });
+      assert.equal(send.code, 0, `send failed: ${send.stderr}\n${send.stdout}`);
+      assert.match(send.stdout, /noext send/);
+    } finally {
+      rmTree(fx.root);
+    }
+  }
+);
 
 test('buildSpawnCommand does not unwrap non-Node or missing extensionless shim targets', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-shim-non-node-'));

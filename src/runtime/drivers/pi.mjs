@@ -39,7 +39,7 @@ function assistantFailure(message) {
   const detail = errorText(message?.errorMessage);
   if (detail) return detail;
   const stopReason = message?.stopReason;
-  if (stopReason === 'error' || stopReason === 'aborted') {
+  if (stopReason === 'error' || stopReason === 'aborted' || stopReason === 'length') {
     return `Pi turn ended with stop reason "${stopReason}".`;
   }
   return null;
@@ -119,12 +119,17 @@ function createPiEventHandlers({ tracker, session, outcome, state, captureAssist
         outcome.setCandidateReply(textBlocks(state.assistant.content));
       }
     },
-    agent_settled: (event) =>
-      settle(
-        event.aborted === true
-          ? 'Pi execution was aborted.'
-          : state.compactionError || assistantFailure(state.assistant)
-      ),
+    agent_settled: (event) => {
+      if (event.aborted === true) return settle('Pi execution was aborted.');
+      const assistantErr = assistantFailure(state.assistant);
+      if (assistantErr) return settle(state.compactionError || assistantErr);
+      if (state.compactionError) {
+        if (!state.assistant) return settle(state.compactionError || 'Pi turn failed.');
+        // The answer already completed; a failed post-turn compaction must not discard it.
+        tracker.warn(`Post-turn compaction failed: ${state.compactionError}`);
+      }
+      return settle(null);
+    },
     auto_compaction_start: resetCompaction,
     compaction_start: resetCompaction,
     auto_compaction_end: applyCompactionEnd,

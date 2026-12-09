@@ -12,7 +12,10 @@ import { assertNoToolsSupported, getDriver } from '../drivers/index.mjs';
 import { runStreaming } from './stream-worker.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs';
 import {
+  buildAccountEnv,
+  codexHomeFingerprint,
   loadEffectiveConfig,
+  resolveCodexHomeForAccount,
   resolveEffectivePermissions,
   resolveJobModelAndEffort,
   resolveTargetAccount,
@@ -58,15 +61,25 @@ function resolveRequiredTargetBinary(driver) {
   return binary;
 }
 
-function resolveAccountMeta({ driverId, account, config, prior }) {
+function resolveAccountState({ driverId, account, config, prior }) {
   let resolved;
   try {
     resolved = resolveTargetAccount({ targetId: driverId, account, config, prior });
   } catch (err) {
     die(err.message);
   }
-  if (resolved.account) return { account: resolved.account };
-  return account !== undefined || prior?.account === null ? { account: null } : {};
+  const meta = resolved.account
+    ? { account: resolved.account }
+    : account !== undefined || prior?.account === null
+      ? { account: null }
+      : {};
+  return { resolved, meta };
+}
+
+function resolveCodexHomeMeta({ driverId, resolved, config }) {
+  if (driverId !== 'codex') return {};
+  const account = resolved.account ?? 'default';
+  return { codex_home_hash: codexHomeFingerprint(resolveCodexHomeForAccount(account, config)) };
 }
 
 export function launchDetachedJob(opts) {
@@ -99,6 +112,12 @@ export function launchDetachedJob(opts) {
   const { config } = loadEffectiveConfig({ workspaceRoot: root, explicitConfigPath });
   const effectivePermissions = permissions || resolveEffectivePermissions(config, driver.id);
   const resolvedCfg = resolveJobModelAndEffort({ driver, model, effort, config, prior });
+  const accountState = resolveAccountState({
+    driverId: driver.id,
+    account,
+    config,
+    prior,
+  });
   const id = makeJobId(driver.id);
   const paths = buildJobArtifactPaths(path.join(workspaceStateDir(root), 'jobs'), id);
 
@@ -113,7 +132,8 @@ export function launchDetachedJob(opts) {
     effort_inherit: driver.id !== 'agy' && resolvedCfg.effort === null,
     timeout,
     cwd,
-    ...resolveAccountMeta({ driverId: driver.id, account, config, prior }),
+    ...accountState.meta,
+    ...resolveCodexHomeMeta({ driverId: driver.id, resolved: accountState.resolved, config }),
     ...(explicitConfigPath ? { explicit_config_path: path.resolve(explicitConfigPath) } : {}),
     ...resolveJobAttribution(callerHost, callerSessionId, flowMeta),
   };
@@ -232,9 +252,9 @@ function buildWorkerTargetEnv(spec, accountInfo = null, invocationEnv = null) {
   const flowEnv = spec.flow_id
     ? { COSPAN_FLOW_ID: spec.flow_id, COSPAN_PARENT_JOB_ID: spec.id }
     : null;
-  const accountEnv = accountInfo?.env || null;
-  if (!flowEnv && !spec.env && !accountEnv && !invocationEnv) return process.env;
-  return { ...process.env, ...accountEnv, ...invocationEnv, ...flowEnv, ...spec.env };
+  const base = buildAccountEnv(process.env, spec.target, accountInfo, invocationEnv);
+  if (!flowEnv && !spec.env && base === process.env) return process.env;
+  return { ...base, ...flowEnv, ...spec.env };
 }
 
 function resolveWorkerAccount(spec, targetId) {

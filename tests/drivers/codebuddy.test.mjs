@@ -68,13 +68,11 @@ test('codebuddy invocation keeps prompts on stdin and applies all permission qua
           '/workspace with spaces',
           ...(kind !== 'ask' ? ['--resume', 'sess-1'] : []),
           ...permissionFlags,
-          ...(effectiveReadonly
-            ? ['--disallowedTools', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit']
-            : []),
           '--model',
           'provider/model',
           '--effort',
           'minimal',
+          ...(effectiveReadonly ? ['--tools', 'Read,Glob,Grep', '--strict-mcp-config'] : []),
         ]);
         assert.equal(inv.cwd, '/workspace with spaces');
         assert.equal(inv.stdinText, 'literal %OS% & --not-a-flag\nsecond line');
@@ -479,7 +477,7 @@ test('codebuddy invocation forwards resolved models, custom aliases and every ef
 test('codebuddy offline fake mirrors help, JSON arrays and stream errors on exit zero', () => {
   const contract = checkTargetCliContract('codebuddy', FAKE_FILES.codebuddy);
   assert.equal(contract.ok, true, JSON.stringify(contract));
-  assert.equal(contract.verified_flags, 11);
+  assert.equal(contract.verified_flags, 12);
   for (const kind of ['ask', 'send']) {
     const inv = driver.buildInvocation({ kind, prompt: 'hello', workspace: process.cwd() });
     const spawnCmd = buildSpawnCommand(FAKE_FILES.codebuddy, inv.args);

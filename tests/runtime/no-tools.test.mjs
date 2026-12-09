@@ -110,7 +110,7 @@ function assertNoToolsJob(job) {
 
 for (const [target, readonlyOutput] of [
   ['pi', /tools=read,grep,find,ls no_mcp=true/],
-  ['codebuddy', /disallowed=Edit,Write,MultiEdit,NotebookEdit/],
+  ['codebuddy', /tools=Read,Glob,Grep mcp=disabled/],
   ['claude', /disallowed=Edit,Write,NotebookEdit/],
 ]) {
   test(`${target} supports no-tools for ask, send, continue, and restart`, (t) => {
@@ -120,6 +120,7 @@ for (const [target, readonlyOutput] of [
     assert.match(ask.stderr, /access=no-tools/);
     assert.match(ask.stdout, NO_TOOLS);
     if (target === 'pi') assert.match(ask.stdout, /no_mcp=true/);
+    else assert.match(ask.stdout, /mcp=disabled/);
 
     const sent = ok(['send', ...args, '--wait', '--timeout', '30s']);
     assert.match(sent.stderr, /access=no-tools/);
@@ -150,6 +151,16 @@ for (const [target, readonlyOutput] of [
     assertStoredAccess(ok, restartedId, { noTools: true, readonly: false });
   });
 }
+
+test('claude no-tools surfaces upstream --strict-mcp-config policy errors', (t) => {
+  const { run } = setup(t);
+  const out = run(['ask', '--to', 'claude', '--no-tools', '--prompt', 'x'], {
+    FAKE_CLAUDE_MCP_POLICY_ERROR: '1',
+  });
+  assert.equal(out.code, 1, out.stdout + out.stderr);
+  assert.match(out.stderr, /enterprise MCP policy forbids --strict-mcp-config/);
+  assert.equal(out.stdout, '');
+});
 
 test('live observations and batch summaries report no-tools as read-only', (t) => {
   const { start, run } = setup(t);
@@ -247,6 +258,15 @@ test('all four commands reject combining no-tools with readonly', (t) => {
     assert.equal(out.code, 1, out.stdout + out.stderr);
     assert.match(out.stderr, /cannot combine `--no-tools` and `--readonly`/);
     assert.equal(fs.existsSync(home), false);
+  }
+});
+
+test('cospan flow spawn rejects per-invocation access flags', (t) => {
+  const { run } = setup(t);
+  for (const flag of ['--no-tools', '--readonly']) {
+    const out = run(['flow', 'spawn', 'worker', flag, '--prompt', 'x']);
+    assert.equal(out.code, 1, out.stdout + out.stderr);
+    assert.match(out.stderr, /uses worker roster access settings/);
   }
 });
 
@@ -452,6 +472,54 @@ test('cospan-flow refine keeps noTools for initial and confirmation LLM evaluati
     const evaluatorJobs = jobs.filter((job) => job.flow_role === 'evaluator');
     assert.equal(evaluatorJobs.length, 2);
     for (const job of evaluatorJobs) assertNoToolsJob(job);
+  } finally {
+    rmFlowDir(repo);
+    rmFlowDir(cfgDir);
+  }
+});
+
+test('cospan-flow continue keeps noTools and rejects conflicting access', () => {
+  const repo = makeTempGitRepo();
+  const cfgDir = `${repo}-cospan-cfg`;
+  try {
+    const flowFile = path.join(repo, 'continue-access-flow.mjs');
+    fs.writeFileSync(
+      flowFile,
+      [
+        "import assert from 'node:assert/strict';",
+        "import { agent } from 'cospan/flow';",
+        "const untooled = agent('pi/magpie/auto/deepseek-v4.1-flash', { noTools: true });",
+        'export default async ({ prompt }) => {',
+        '  const turn = await untooled.run(prompt);',
+        '  const followUp = await turn.continue("Explicit noTools", {',
+        '    readonly: false,',
+        '    noTools: true,',
+        '  });',
+        '  assert.equal(followUp.noTools, true);',
+        '  assert.equal(followUp.readonly, false);',
+        '  assert.match(followUp.text, /tools=none no_mcp=true/);',
+        '  assert.throws(',
+        '    () => turn.continue("Conflict", { readonly: true, noTools: true }),',
+        '    /cannot combine/',
+        '  );',
+        '  return "FLOW_CONTINUE_ACCESS_OK";',
+        '};',
+      ].join('\n')
+    );
+
+    const res = runFlowCospan(['flow', flowFile, '--foreground', '--prompt', 'Check access'], {
+      cwd: repo,
+      env: { PI_BIN: FAKE_FILES.pi },
+    });
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /FLOW_CONTINUE_ACCESS_OK/);
+
+    const jobs = loadFlowJobs(repo, cfgDir).filter((job) => job.target === 'pi');
+    assert.equal(jobs.length, 2);
+    for (const job of jobs) {
+      assert.equal(job.no_tools, true);
+      assert.equal(job.readonly, false);
+    }
   } finally {
     rmFlowDir(repo);
     rmFlowDir(cfgDir);

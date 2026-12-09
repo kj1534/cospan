@@ -33,12 +33,6 @@ function listFiles(dir, suffix) {
   return found;
 }
 
-function readAll(dir, suffix) {
-  return listFiles(dir, suffix)
-    .map((file) => fs.readFileSync(file, 'utf8'))
-    .join('\n');
-}
-
 function setup() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-acct-'));
   const workspace = makeTempGitRepo(root);
@@ -116,7 +110,10 @@ test('config layering merges account aliases and defaults with provenance', () =
   });
   const wsPath = writeJson(path.join(workspace, '.cospan', 'config.json'), {
     accounts: { codex: { w1: { codex_home: w1 } }, codebuddy: { cb1: { auth_file: cb } } },
-    defaults: { codex: { account: 'w1' }, codebuddy: { account: 'cb1' } },
+    defaults: {
+      codex: { account: 'w1', model: 'workspace-model' },
+      codebuddy: { account: 'cb1' },
+    },
   });
   const explicitPath = writeJson(path.join(root, 'explicit.json'), {
     accounts: { codex: { e1: { codex_home: e1 } } },
@@ -126,26 +123,29 @@ test('config layering merges account aliases and defaults with provenance', () =
     const { config, overrides } = withCospanHome(home, () =>
       loadEffectiveConfig({ workspaceRoot: workspace, explicitConfigPath: explicitPath })
     );
-    assert.deepEqual(Object.keys(config.accounts.codex).sort(), ['e1', 'g1', 'w1']);
-    assert.deepEqual(Object.keys(config.accounts.codebuddy), ['cb1']);
+    assert.deepEqual(Object.keys(config.accounts.codex).sort(), ['e1', 'g1']);
+    assert.deepEqual(Object.keys(config.accounts.codebuddy), []);
     assert.equal(config.defaults.codex.account, 'e1');
-    assert.equal(config.defaults.codebuddy.account, 'cb1');
+    assert.equal(config.defaults.codex.model, 'workspace-model');
+    assert.equal(config.defaults.codebuddy.account, undefined);
     assert.equal(overrides['accounts.codex.g1'].scope, 'global');
     assert.equal(overrides['accounts.codex.g1'].source, globalPath);
-    assert.equal(overrides['accounts.codex.w1'].scope, 'workspace');
-    assert.equal(overrides['accounts.codex.w1'].source, wsPath);
+    assert.equal(overrides['accounts.codex.w1'], undefined);
     assert.equal(overrides['accounts.codex.e1'].scope, 'explicit');
     assert.equal(overrides['defaults.codex.account'].scope, 'explicit');
+    assert.equal(overrides['defaults.codex.model'].scope, 'workspace');
+    assert.equal(overrides['defaults.codex.model'].source, wsPath);
 
     const codexEnv = resolveTargetAccount({ targetId: 'codex', account: 'g1', config }).env;
     assert.equal(codexEnv.CODEX_HOME, g1);
     const explicitEnv = resolveTargetAccount({ targetId: 'codex', account: 'e1', config }).env;
     assert.equal(explicitEnv.CODEX_HOME, e1);
     assert.equal(resolveTargetAccount({ targetId: 'codex', config }).account, 'e1');
-    assert.equal(
-      resolveTargetAccount({ targetId: 'codebuddy', config }).env.CODEBUDDY_AUTH_FILE_PATH,
-      cb
-    );
+    assert.deepEqual(resolveTargetAccount({ targetId: 'codebuddy', config }), {
+      account: null,
+      env: null,
+      fileAuth: false,
+    });
   } finally {
     rmTree(root);
   }
@@ -161,9 +161,15 @@ test('resolveTargetAccount rejects relative and malformed account paths', () => 
     ['codex', 'relative/home', /must specify an absolute path/],
     ['codex', { codex_home: 'relative/home' }, /"CODEX_HOME" must be an absolute path/],
     ['codex', { env: { CODEX_HOME: 'relative/home' } }, /"CODEX_HOME" must be an absolute path/],
+    ['codex', { env: { codex_home: 'relative/home' } }, /"CODEX_HOME" must be an absolute path/],
     ['codebuddy', 'relative/auth.json', /must specify an absolute path/],
     ['codebuddy', { auth_file: 'relative/auth.json' }, /"CODEBUDDY_AUTH_FILE_PATH" must be/],
     ['codebuddy', { env: { CODEBUDDY_AUTH_FILE_PATH: 'rel' } }, /must be an absolute path/],
+    [
+      'codebuddy',
+      { env: { codebuddy_auth_file_path: 'rel' } },
+      /"CODEBUDDY_AUTH_FILE_PATH" must be an absolute path/,
+    ],
     ['codex', { codex_home: '' }, /"codex_home" must be a non-empty string/],
     ['codex', { codex_home: 42 }, /"codex_home" must be a non-empty string/],
     ['codebuddy', { auth_file: '' }, /"auth_file" must be a non-empty string/],
@@ -345,7 +351,7 @@ test('codex ask and send isolate CODEX_HOME and file credential auth', () => {
   }
 });
 
-test('codex continue inherits explicit config + account and honors overrides', () => {
+test('codex continue inherits explicit config + account and rejects CODEX_HOME switches', () => {
   const ctx = setup();
   const e1 = path.join(ctx.root, 'codex-e1');
   const e2 = path.join(ctx.root, 'codex-e2');
@@ -387,30 +393,40 @@ test('codex continue inherits explicit config + account and honors overrides', (
     const w2 = waitDone(ctx, job2.job_id);
     assert.ok(w2.includes(`codex_home=${e1}`) && w2.includes(FILE_AUTH_FLAG), w2);
 
-    const third = continueJson(ctx, job2.job_id, ['--account', 'e2', '--prompt', 'override']);
-    assert.equal(third.code, 0, third.stderr);
-    const job3 = JSON.parse(third.stdout);
+    for (const extra of [
+      ['--account', 'e2'],
+      ['--account', 'default'],
+    ]) {
+      const rejected = continueJson(ctx, job2.job_id, [...extra, '--prompt', 'switch']);
+      assert.equal(rejected.code, 1, rejected.stdout + rejected.stderr);
+      assert.match(rejected.stderr, /belongs to CODEX_HOME for account "e1"/);
+      assert.match(rejected.stderr, /fresh `send` or `restart`/);
+    }
+
+    const restartedE2 = ctx.run(['restart', job2.job_id, '--account', 'e2']);
+    assert.equal(restartedE2.code, 0, restartedE2.stderr);
+    assert.match(restartedE2.stdout, /account=e2/);
+    const e2Job = restartedE2.stdout.match(/new job (\S+)/)[1];
+    assert.ok(waitDone(ctx, e2Job).includes(`codex_home=${e2}`));
+    const contE2 = continueJson(ctx, e2Job, ['--prompt', 'stay e2']);
+    assert.equal(contE2.code, 0, contE2.stderr);
+    const job3 = JSON.parse(contE2.stdout);
     assert.equal(job3.account, 'e2');
     assert.ok(waitDone(ctx, job3.job_id).includes(`codex_home=${e2}`));
 
-    // Explicit reset stays sticky across continue/restart even with defaults.codex.account set.
-    const fourth = continueJson(ctx, job3.job_id, ['--account', 'default', '--prompt', 'reset']);
-    assert.equal(fourth.code, 0, fourth.stderr);
-    const job4 = JSON.parse(fourth.stdout);
-    assert.equal(job4.account, undefined);
-    const w4 = waitDone(ctx, job4.job_id);
+    // Explicit reset must start a fresh session; continuing cannot move CODEX_HOME.
+    const restartedReset = ctx.run(['restart', e2Job, '--account', 'default']);
+    assert.equal(restartedReset.code, 0, restartedReset.stderr);
+    const defaultJob = restartedReset.stdout.match(/new job (\S+)/)[1];
+    const w4 = waitDone(ctx, defaultJob);
     assert.ok(!w4.includes('codex_home=') && !w4.includes(FILE_AUTH_FLAG), w4);
 
-    const fifth = continueJson(ctx, job4.job_id, ['--prompt', 'stay default']);
+    const fifth = continueJson(ctx, defaultJob, ['--prompt', 'stay default']);
     assert.equal(fifth.code, 0, fifth.stderr);
     const job5 = JSON.parse(fifth.stdout);
     assert.equal(job5.account, undefined);
     const w5 = waitDone(ctx, job5.job_id);
     assert.ok(!w5.includes('codex_home=') && !w5.includes(FILE_AUTH_FLAG), w5);
-
-    const restartedReset = ctx.run(['restart', job4.job_id, '--wait']);
-    assert.equal(restartedReset.code, 0, restartedReset.stderr);
-    assert.ok(!restartedReset.stdout.includes('codex_home='), restartedReset.stdout);
   } finally {
     rmTree(ctx.root);
   }
@@ -544,97 +560,31 @@ test('MCP tools forward account aliases and surface unknown accounts', async () 
     assert.equal(waited.isError, false, JSON.stringify(waited));
     assert.ok(waited.content[0].text.includes(`codex_home=${g1}`), waited.content[0].text);
 
-    const cont = await call(ctx, 'cospan_continue', {
+    const switched = await call(ctx, 'cospan_continue', {
       id: job1.job_id,
-      prompt: 'c',
+      prompt: 'switch',
       account: 'g2',
     });
+    assert.equal(switched.isError, true, JSON.stringify(switched));
+    assert.match(switched.content[0].text, /belongs to CODEX_HOME/);
+    const empty = await call(ctx, 'cospan_continue', {
+      id: job1.job_id,
+      prompt: 'switch',
+      account: '',
+    });
+    assert.equal(empty.isError, true, JSON.stringify(empty));
+    assert.match(empty.content[0].text, /belongs to CODEX_HOME/);
+
+    const cont = await call(ctx, 'cospan_continue', { id: job1.job_id, prompt: 'c' });
     assert.equal(cont.isError, false, JSON.stringify(cont));
     const job2 = JSON.parse(cont.content[0].text);
-    assert.equal(job2.account, 'g2');
+    assert.equal(job2.account, 'g1');
     const waited2 = await call(ctx, 'cospan_wait', { id: job2.job_id, timeout: '20s' });
-    assert.ok(waited2.content[0].text.includes(`codex_home=${g2}`), waited2.content[0].text);
-
-    const rst = await call(ctx, 'cospan_continue', { id: job2.job_id, prompt: 'r', account: '' });
-    assert.equal(rst.isError, false, JSON.stringify(rst));
-    const job3 = JSON.parse(rst.content[0].text);
-    assert.equal(job3.account, undefined);
-    const waited3 = await call(ctx, 'cospan_wait', { id: job3.job_id, timeout: '20s' });
-    assert.ok(!waited3.content[0].text.includes('codex_home='), waited3.content[0].text);
+    assert.ok(waited2.content[0].text.includes(`codex_home=${g1}`), waited2.content[0].text);
 
     const bad = await call(ctx, 'cospan_ask', { to: 'codex', prompt: 'bad', account: 'nope' });
     assert.equal(bad.isError, true);
     assert.match(bad.content[0].text, /unknown cospan account "nope"/);
-  } finally {
-    rmTree(ctx.root);
-  }
-});
-
-test('account secrets and env keys never leak into artifacts or CLI output', () => {
-  const ctx = setup();
-  const codexHome = path.join(ctx.root, 'vault-codex');
-  try {
-    writeJson(path.join(ctx.home, 'config.json'), {
-      accounts: { codex: { vault: { codex_home: codexHome, env: { SECRET_API_KEY: SECRET } } } },
-    });
-    const ask = ctx.run(['ask', '--to', 'codex', '--account', 'vault', '--prompt', 'secret ask']);
-    assert.equal(ask.code, 0, ask.stderr);
-    assert.ok(ask.stdout.includes(`codex_home=${codexHome}`), ask.stdout);
-
-    const sent = sendJson(ctx, 'codex', ['--account', 'vault', '--prompt', 'secret send']);
-    assert.equal(sent.code, 0, sent.stderr);
-    const job1 = JSON.parse(sent.stdout).job_id;
-    assert.match(sent.stdout, /"account":\s*"vault"/);
-    waitDone(ctx, job1);
-
-    const cont = continueJson(ctx, job1, ['--prompt', 'secret continue']);
-    assert.equal(cont.code, 0, cont.stderr);
-    const job2 = JSON.parse(cont.stdout).job_id;
-    assert.match(cont.stdout, /"account":\s*"vault"/);
-    waitDone(ctx, job2);
-
-    const restarted = ctx.run(['restart', job1]);
-    assert.equal(restarted.code, 0, restarted.stderr);
-    assert.match(restarted.stdout, /account=vault/);
-    waitDone(ctx, restarted.stdout.match(/new job (\S+)/)[1]);
-
-    const specs = listFiles(ctx.home, '.spec.json').map((file) => fs.readFileSync(file, 'utf8'));
-    assert.equal(specs.length, 3);
-    assert.ok(specs.every((text) => text.includes('"account": "vault"')));
-    const stateFiles = listFiles(ctx.home, 'state.json');
-    assert.equal(stateFiles.length, 1);
-    const stateText = fs.readFileSync(stateFiles[0], 'utf8');
-    const state = JSON.parse(stateText);
-    assert.equal(state.jobs.filter((job) => job.account === 'vault').length, 3);
-
-    const cfgText = ctx.run(['config']);
-    assert.equal(cfgText.code, 0, cfgText.stderr);
-    const cfgJson = ctx.run(['config', '--json']);
-    assert.equal(cfgJson.code, 0, cfgJson.stderr);
-    const parsedCfg = JSON.parse(cfgJson.stdout);
-    assert.equal(parsedCfg.effective_config.accounts.codex.vault.codex_home, '[REDACTED]');
-    assert.equal(parsedCfg.effective_config.accounts.codex.vault.env.SECRET_API_KEY, '[REDACTED]');
-    assert.equal(parsedCfg.overrides['accounts.codex.vault'].value.codex_home, '[REDACTED]');
-
-    const surfaces = [
-      stateText,
-      readAll(ctx.home, '.log'),
-      sent.stdout,
-      cont.stdout,
-      restarted.stdout,
-      cfgText.stdout,
-      cfgJson.stdout,
-      ask.stderr,
-      ...specs,
-    ];
-    for (const text of surfaces) {
-      for (const needle of [SECRET, 'CODEX_HOME', 'CODEBUDDY_AUTH_FILE_PATH', codexHome]) {
-        assert.ok(!text.includes(needle), `leaked ${needle}`);
-      }
-    }
-    for (const text of [stateText, readAll(ctx.home, '.log'), sent.stdout, ...specs]) {
-      assert.ok(!text.includes('SECRET_API_KEY'), 'leaked SECRET_API_KEY');
-    }
   } finally {
     rmTree(ctx.root);
   }

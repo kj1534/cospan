@@ -226,7 +226,7 @@ export function printHelp() {
     '`--no-tools` is mutually exclusive with `--readonly`. Supported targets are',
     '  `pi`, `codebuddy`, and `claude`. Other targets fail before launch.',
     '  Pi disables built-in, extension, and MCP tools.',
-    '  CodeBuddy and Claude disable built-in tools.',
+    '  CodeBuddy and Claude disable built-in tools and MCP servers.',
     '',
     'Exit codes for `wait` / `--wait` / `status <id>`:',
     '  0 = done | 2 = running | 3 = error/crashed | 4 = canceled | 5 = attention (resumable)',

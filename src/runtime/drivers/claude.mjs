@@ -169,7 +169,7 @@ export const claudeDriver = {
       ...resumeFlags,
       ...permFlags,
       ...modelFlags,
-      ...(noTools ? ['--tools', ''] : []),
+      ...(noTools ? ['--tools', '', '--strict-mcp-config'] : []),
     ];
     return { args, stdinText: prompt, cwd: workspace };
   },

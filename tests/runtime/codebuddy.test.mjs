@@ -77,10 +77,7 @@ test('codebuddy ask, send, observe, result and continuation use isolated offline
     const ask = run(['ask', '--to', 'codebuddy', '--restricted', '--prompt', 'quick question']);
     assert.equal(ask.code, 0, ask.stderr);
     assert.match(ask.stdout, /codebuddy_model=default effort=low perm_mode=dontAsk/);
-    assert.match(
-      ask.stdout,
-      /skip_perms=false disallowed=Edit,Write,MultiEdit,NotebookEdit no_persist=true/
-    );
+    assert.match(ask.stdout, /skip_perms=false tools=Read,Glob,Grep mcp=disabled no_persist=true/);
 
     const prompt = 'literal %OS% & | "quotes"\r\n--prompt text';
     fs.writeFileSync(
@@ -195,7 +192,7 @@ test('codebuddy doctor discovers fake binary and checks its contract offline', (
     assert.equal(report.targets.codebuddy.binary, FAKE_FILES.codebuddy);
     assert.equal(report.targets.codebuddy.version, '2.185.0-fake');
     assert.equal(report.contracts.codebuddy.ok, true);
-    assert.equal(report.contracts.codebuddy.verified_flags, 11);
+    assert.equal(report.contracts.codebuddy.verified_flags, 12);
   }));
 
 test('codebuddy cancel tears down descendants and reports canceled', () =>

@@ -5,7 +5,7 @@ description: Point-to-point headless delegation to CodeBuddy (`codebuddy`) via c
 
 # $cospan:codebuddy — Delegate to CodeBuddy (`codebuddy`)
 
-`$cospan:codebuddy` is a **persona-free** point-to-point delegation primitive. State the concrete task directly in `prompt`, and select `readonly: true` (research/review/verification) vs `readonly: false` (default writable workspace edits). Runs `unrestricted` by default unless `restricted: true` or `config.json` opts into CodeBuddy tool permission modes. `restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. Read-only runs deny `Edit`, `Write`, `MultiEdit`, and `NotebookEdit`. This does not create an OS sandbox.
+`$cospan:codebuddy` is a **persona-free** point-to-point delegation primitive. State the concrete task directly in `prompt`, and select `readonly: true` (research/review/verification) vs `readonly: false` (default writable workspace edits). Runs `unrestricted` by default unless `restricted: true` or `config.json` opts into CodeBuddy tool permission modes. `restricted` uses `dontAsk` for read-only work and `acceptEdits` for writable work. Read-only runs and `ask` pass `--tools Read,Glob,Grep` plus `--strict-mcp-config`, so file-mutating tools and configured MCP servers stay unavailable. This does not create an OS sandbox.
 
 ## 1. Preferred Path: Bundled `cospan` MCP Tools
 
@@ -18,7 +18,7 @@ Always prefer the bundled `cospan` MCP tools over raw shell command calls—they
    - `prompt`: your task instructions
    - `readonly`: `true` for read-only inspection/review, `false` (default) when file edits are allowed
    - `restricted` *(optional)*: `true` to opt into CodeBuddy tool permission modes (defaults to `unrestricted`)
-   - `no_tools` *(optional)*: `true` disables every codebuddy tool for prompt-only reasoning (CodeBuddy runs with an empty `--tools` allowlist, so no built-in tools are available.) and is mutually exclusive with `readonly`
+   - `no_tools` *(optional)*: `true` disables every codebuddy tool for prompt-only reasoning (CodeBuddy runs with an empty `--tools` allowlist and `--strict-mcp-config`, so no built-in tools or MCP servers are available.) and is mutually exclusive with `readonly`
    - `model` *(optional)* / `effort` *(optional)* / `raw` *(optional)* / `timeout` *(optional, e.g. `"60m"`)*
    - `account` *(optional)*: alias configured under `accounts.codebuddy` (profiles supply an `env` map plus `codex_home` / `auth_file` where the target supports path isolation; `"default"` / `"inherit"` reset; `cospan_continue` inherits the prior job's account when omitted)
    - **Models & effort (verbatim shortcut contract)**: pass explicit full model IDs or `<provider>/<model>` verbatim when specified, or omit `model` / `--model` when unspecified so `cospan` uses effective target defaults (defaults to `inherit` to use CodeBuddy CLI model settings). **Never guess or expand version numbers (such as `gpt-6.0-*`) or append effort suffixes (such as `-medium`) on the host side**—always pass reasoning effort separately via `effort` / `--effort` (supported `--effort`: `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) and let `cospan` resolve shortcuts deterministically at runtime.

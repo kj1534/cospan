@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { assertNoToolsSupported, getDriver } from '../runtime/drivers/index.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../runtime/targets/registry.mjs';
 import {
+  assertCompatibleContinuationAccount,
+  buildAccountEnv,
   loadEffectiveConfig,
   resolveEffectivePermissions,
   resolveTargetAccount,
@@ -368,8 +370,7 @@ export async function cmdAsk(opts) {
     permissions,
     fileAuth: accountInfo.fileAuth,
   });
-  const childEnv =
-    accountInfo.env || inv.env ? { ...process.env, ...accountInfo.env, ...inv.env } : process.env;
+  const childEnv = buildAccountEnv(process.env, driver.id, accountInfo, inv.env);
 
   const t0 = Date.now();
   const parsed = await executeForegroundAsk(
@@ -457,6 +458,16 @@ export async function cmdContinue(opts) {
     workspaceRoot: jobRoot,
     explicitConfigPath,
   });
+  try {
+    assertCompatibleContinuationAccount({
+      targetId: prev.target,
+      prior: prev,
+      account: opts.account,
+      config,
+    });
+  } catch (err) {
+    die(err.message);
+  }
   maybeEmitUpdateNotice(config);
   const record = launchDetachedJob({
     target: prev.target,

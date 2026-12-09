@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 
 const argv = process.argv.slice(2);
@@ -78,6 +79,46 @@ if (isResume) {
   promptArg = positionals[1] || '-';
 } else {
   promptArg = positionals[0] || '-';
+}
+
+function resolvedCodexHome() {
+  return path.resolve(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'));
+}
+
+function sessionStorePath() {
+  const base =
+    process.env.FAKE_CODEX_SESSION_STORE ||
+    process.env.COSPAN_HOME ||
+    process.env.COSPAN_CONFIG_DIR ||
+    os.tmpdir();
+  const hash = createHash('sha256').update(resolvedCodexHome()).digest('hex').slice(0, 16);
+  return path.join(base, `fake-codex-sessions-${hash}.json`);
+}
+
+function readRecordedSessions(file) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+const sessionStore = sessionStorePath();
+if (isResume) {
+  if (!readRecordedSessions(sessionStore).includes(threadId)) {
+    process.stderr.write(
+      `error: session "${threadId}" not found in CODEX_HOME ${resolvedCodexHome()}\n`
+    );
+    process.exit(2);
+  }
+} else {
+  const known = readRecordedSessions(sessionStore);
+  if (!known.includes(threadId)) {
+    known.push(threadId);
+    fs.mkdirSync(path.dirname(sessionStore), { recursive: true });
+    fs.writeFileSync(sessionStore, JSON.stringify(known));
+  }
 }
 
 const holdStdinMs = Number(process.env.FAKE_CODEX_HOLD_STDIN_MS || 0);
@@ -183,10 +224,21 @@ if (process.env.FAKE_CODEX_FAIL === '1') {
 }
 
 const codexHome = process.env.CODEX_HOME ? ` codex_home=${process.env.CODEX_HOME}` : '';
+const hasEnv = (name) =>
+  Object.keys(process.env).some((key) => key.toLowerCase() === name.toLowerCase());
+const openaiKey = hasEnv('OPENAI_API_KEY') ? 'present' : 'absent';
+const codexKey = hasEnv('CODEX_API_KEY') ? 'present' : 'absent';
+const codexAccessToken = hasEnv('CODEX_ACCESS_TOKEN') ? 'present' : 'absent';
+const secretPrefix =
+  process.env.FAKE_CODEX_ECHO_SECRET === '1'
+    ? `env_secret=${process.env.SECRET_API_KEY || 'none'}\n`
+    : '';
 const text =
-  `Status: DONE\ncodex_model=${model} bypass=${bypass} sandbox=${sandbox} ` +
+  `Status: DONE\n${secretPrefix}codex_model=${model} bypass=${bypass} sandbox=${sandbox} ` +
   `resumed=${isResume} thread=${threadId} configs=${configs.join(';')}` +
-  `${codexHome}\nprompt_echo=${prompt}`;
+  `${codexHome} openai_key=${openaiKey} codex_api_key=${codexKey} ` +
+  `codex_access_token=${codexAccessToken}\n` +
+  `prompt_echo=${prompt}`;
 
 const msgBuf = Buffer.from(
   JSON.stringify({

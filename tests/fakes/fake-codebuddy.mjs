@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 const HELP_TEXT = [
   '-p --print --output-format --add-dir --resume --model --effort',
   '-y --dangerously-skip-permissions --permission-mode --disallowedTools',
-  '--no-session-persistence --tools',
+  '--no-session-persistence --tools --strict-mcp-config',
 ].join(' ');
 
 function fail(message) {
@@ -25,6 +25,7 @@ function parseArgs(argv) {
     permissionMode: 'default',
     disallowedTools: [],
     tools: 'default',
+    strictMcp: false,
     noPersist: false,
     prompt: null,
   };
@@ -41,6 +42,7 @@ function parseArgs(argv) {
     '--print': 'print',
     '-y': 'skipPerms',
     '--dangerously-skip-permissions': 'skipPerms',
+    '--strict-mcp-config': 'strictMcp',
     '--no-session-persistence': 'noPersist',
   };
   for (let i = 0; i < argv.length; i++) {
@@ -94,11 +96,16 @@ const sessionId = state.resume || 'codebuddy-session-777';
 const authFile = process.env.CODEBUDDY_AUTH_FILE_PATH
   ? ` auth_file=${process.env.CODEBUDDY_AUTH_FILE_PATH}`
   : '';
+const hasEnv = (name) =>
+  Object.keys(process.env).some((key) => key.toLowerCase() === name.toLowerCase());
+const apiKey = hasEnv('CODEBUDDY_API_KEY') ? 'present' : 'absent';
+const authToken = hasEnv('CODEBUDDY_AUTH_TOKEN') ? 'present' : 'absent';
 const summary =
   `Status: DONE\ncodebuddy_model=${state.model} effort=${state.effort} ` +
   `perm_mode=${state.permissionMode} skip_perms=${state.skipPerms} ` +
-  `disallowed=${state.disallowedTools.join(',') || 'none'} no_persist=${state.noPersist} ` +
-  (state.tools === '' ? 'tools=none ' : '') +
+  `tools=${state.tools === '' ? 'none' : state.tools} ` +
+  `mcp=${state.strictMcp ? 'disabled' : 'enabled'} ` +
+  `no_persist=${state.noPersist} api_key=${apiKey} auth_token=${authToken} ` +
   `resumed=${Boolean(state.resume)} session=${sessionId} workspace=${state.workspace} ` +
   `cwd=${process.cwd()}${authFile}\nprompt_echo=${prompt}`;
 const systemEvents = ['init', 'status', 'usage_update'].map((subtype) => ({

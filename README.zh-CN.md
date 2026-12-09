@@ -253,8 +253,8 @@ Cospan 按内置默认值 → `~/.cospan/config.json` → `<workspace>/.cospan/c
 }
 ```
 
-- **账号**：`accounts.<target>.<alias>` 条目提供 `env` 覆盖；支持路径隔离的目标还能写 `codex_home`（对应 `CODEX_HOME`）和 `auth_file`（对应 `CODEBUDDY_AUTH_FILE_PATH`）。用 `--account <alias>`（或 MCP / flow 里的 `account`）选择，`continue`/`restart` 默认继承，`--account default` / `--account inherit` 可重置。`cospan config` 输出会把账号路径与 env 值脱敏。
-- **禁用工具**：`--no-tools` / `no_tools: true` 让 `claude`、`codebuddy`、`pi` 完全不调用目标工具，只做纯提示词推理（与 `--readonly` 互斥）；Pi 还会同时禁用 MCP（`--no-tools --no-mcp`）。在 `cospan-flow` 里可直接写 `agent('pi/...', { noTools: true, account: 'lab' })`；`synthesize()` 的分析者与 `refine()` 的评审者会保留 `noTools`，不再静默降级为 `readonly`。
+- **账号**：`accounts.<target>.<alias>` 条目提供 `env` 覆盖；支持路径隔离的目标还能写 `codex_home`（对应 `CODEX_HOME`）和 `auth_file`（对应 `CODEBUDDY_AUTH_FILE_PATH`）。用 `--account <alias>`（或 MCP / flow 里的 `account`）选择，`continue`/`restart` 默认继承，`--account default` / `--account inherit` 可重置。工作区配置文件（`<workspace>/.cospan/config.json`、`cospan.config.json`）属于不可信输入，永远不会覆盖 `accounts` 或 `defaults.<target>.account`；账号请定义在 `~/.cospan/config.json`、工作区 trajectory 配置或 `--config` 中。`cospan config` 输出会把账号路径与 env 值脱敏。
+- **禁用工具**：`--no-tools` / `no_tools: true` 让 `claude`、`codebuddy`、`pi` 同时禁用全部内置工具与 MCP，只做纯提示词推理（与 `--readonly` 互斥）；Pi 使用 `--no-tools --no-mcp`，CodeBuddy 与 Claude 则传空 `--tools` 白名单并附加 `--strict-mcp-config`。Claude 采用失败即关闭策略：若企业级 MCP 策略拒绝 `--strict-mcp-config`，会直接透出上游 CLI 错误，而不是返回 `done`。在 `cospan-flow` 里可直接写 `agent('pi/...', { noTools: true, account: 'lab' })`；`synthesize()` 的分析者与 `refine()` 的评审者会保留 `noTools`，不再静默降级为 `readonly`。
 
 ## 底层机制
 

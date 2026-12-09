@@ -4,7 +4,8 @@ import { assertForegroundExitOk, createStreamOutcome } from './stream-outcome.mj
 
 const VALID_EFFORTS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const FILE_MUTATION_TOOLS = new Set(['edit', 'write', 'multiedit', 'notebookedit']);
-const READONLY_DENIED_TOOLS = ['--disallowedTools', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+const READONLY_TOOLS = 'Read,Glob,Grep';
+const MCP_LOCKDOWN_FLAG = '--strict-mcp-config';
 const MISSING_RESULT_MESSAGE = 'CodeBuddy exited without a result event.';
 
 export function resolveCodebuddyModelAndEffort(options = {}) {
@@ -19,12 +20,15 @@ export function resolveCodebuddyModelAndEffort(options = {}) {
   });
 }
 
-function buildCodebuddyPermissionFlags({ readonly, noTools, permissions }) {
-  const deniedTools = readonly && !noTools ? READONLY_DENIED_TOOLS : [];
-  if (permissions !== 'restricted') {
-    return ['--dangerously-skip-permissions', ...deniedTools];
-  }
-  return ['--permission-mode', readonly ? 'dontAsk' : 'acceptEdits', ...deniedTools];
+function buildCodebuddyPermissionFlags({ readonly, permissions }) {
+  if (permissions !== 'restricted') return ['--dangerously-skip-permissions'];
+  return ['--permission-mode', readonly ? 'dontAsk' : 'acceptEdits'];
+}
+
+function buildCodebuddyToolFlags({ readonly, noTools }) {
+  if (noTools) return ['--tools', '', MCP_LOCKDOWN_FLAG];
+  if (readonly) return ['--tools', READONLY_TOOLS, MCP_LOCKDOWN_FLAG];
+  return [];
 }
 
 function extractTouchedFilesFromToolUse(toolName, input) {
@@ -283,13 +287,13 @@ export const codebuddyDriver = {
     const resumeFlags = kind !== 'ask' && conversationId ? ['--resume', conversationId] : [];
     const permFlags = buildCodebuddyPermissionFlags({
       readonly: effectiveReadonly,
-      noTools,
       permissions,
     });
     const modelFlags = [
       ...(model ? ['--model', model] : []),
       ...(effort ? ['--effort', effort] : []),
     ];
+    const toolFlags = buildCodebuddyToolFlags({ readonly: effectiveReadonly, noTools });
 
     const args = [
       '-p',
@@ -299,7 +303,7 @@ export const codebuddyDriver = {
       ...resumeFlags,
       ...permFlags,
       ...modelFlags,
-      ...(noTools ? ['--tools', ''] : []),
+      ...toolFlags,
     ];
     return { args, stdinText: prompt, cwd: workspace };
   },

@@ -22,6 +22,7 @@ for (const [target, readonlyMode, denyFlag] of [
         const tools = args.indexOf('--tools');
         assert.ok(tools >= 0);
         assert.equal(args[tools + 1], '');
+        assert.ok(args.includes('--strict-mcp-config'));
         assert.ok(!args.includes(denyFlag));
         if (permissions === 'restricted') {
           assert.equal(args[args.indexOf('--permission-mode') + 1], readonlyMode);

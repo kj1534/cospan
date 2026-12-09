@@ -6,6 +6,7 @@ import { formatStandingInstructions, stripDeliverableFooter } from '../jobs/enve
 import { liveJobStatus, loadState, repoRoot } from '../jobs/store.mjs';
 import { launchDetachedJob } from '../jobs/worker.mjs';
 import { assertNoToolsSupported, getDriver } from '../drivers/index.mjs';
+import { assertCompatibleContinuationAccount, loadEffectiveConfig } from '../targets/config.mjs';
 import { boundSnapshot, createActivityTracker, excerpt } from '../observation.mjs';
 import { atomicJSON, fileExistsRetry, readTextRetry } from '../jobs/state-lock.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from '../jobs/worker-shared.mjs';
@@ -244,6 +245,36 @@ function resolveTurnCwd(ctx, preset, callOpts) {
   return path.resolve(ctx.cwd || process.cwd(), rawCwd);
 }
 
+function resolveTurnAccess(opts = {}, defaults = {}) {
+  if (opts.noTools && opts.readonly) {
+    throw new Error('Agent turn cannot combine `noTools` and `readonly`.');
+  }
+  if (opts.noTools === true) return { noTools: true, readonly: false };
+  if (opts.readonly === true) return { noTools: false, readonly: true };
+  if (opts.noTools === false) {
+    const readonly = opts.readonly === false ? false : Boolean(defaults.readonly);
+    return { noTools: false, readonly };
+  }
+  if (opts.readonly === false) {
+    return { noTools: Boolean(defaults.noTools), readonly: false };
+  }
+  return { noTools: Boolean(defaults.noTools), readonly: Boolean(defaults.readonly) };
+}
+
+function assertContinuationAccount(preset, ctx, cwd, priorTurn, account) {
+  if (!priorTurn || preset.target !== 'codex') return;
+  const { config } = loadEffectiveConfig({
+    workspaceRoot: repoRoot(cwd),
+    explicitConfigPath: ctx.configPath || null,
+  });
+  assertCompatibleContinuationAccount({
+    targetId: preset.target,
+    prior: priorTurn.rawJob,
+    account,
+    config,
+  });
+}
+
 function resolveTurnCallOptions(ctx, preset, callOpts) {
   const priorTurn = callOpts.priorTurn || null;
   const schema =
@@ -253,22 +284,8 @@ function resolveTurnCallOptions(ctx, preset, callOpts) {
         ? preset.schema
         : null;
   validateSchemaDefinition(schema);
-  if (callOpts.noTools && callOpts.readonly) {
-    throw new Error('Agent turn cannot combine `noTools` and `readonly`.');
-  }
-  const explicitReadonly = callOpts.readonly !== undefined;
-  const explicitNoTools = callOpts.noTools !== undefined;
-  const noTools = explicitNoTools
-    ? Boolean(callOpts.noTools)
-    : explicitReadonly
-      ? false
-      : Boolean(preset.noTools);
-  const readonly = explicitReadonly
-    ? Boolean(callOpts.readonly)
-    : explicitNoTools
-      ? false
-      : Boolean(preset.readonly);
-  assertNoToolsSupported(getDriver(preset.target), noTools);
+  const access = resolveTurnAccess(callOpts, preset);
+  assertNoToolsSupported(getDriver(preset.target), access.noTools);
   const rawTimeout = callOpts.timeout !== undefined ? callOpts.timeout : preset.timeout;
   const timeout = parseValidSendTimeout(rawTimeout, DEFAULT_SEND_TIMEOUT);
   const stage = callOpts.stage || 'agent';
@@ -276,11 +293,12 @@ function resolveTurnCallOptions(ctx, preset, callOpts) {
   const cwd = resolveTurnCwd(ctx, preset, callOpts);
   const account =
     callOpts.account !== undefined ? callOpts.account : priorTurn ? undefined : preset.account;
+  assertContinuationAccount(preset, ctx, cwd, priorTurn, account);
   return {
     priorTurn,
     schema,
-    readonly,
-    noTools,
+    readonly: access.readonly,
+    noTools: access.noTools,
     timeout,
     stage,
     role,
@@ -313,13 +331,7 @@ function isReadOnlyAccess(resolved) {
 
 // Explicit access flags switch modes; otherwise the resolved turn access is inherited.
 function resolveContinueAccess(nextOpts, resolved) {
-  if (nextOpts.readonly !== undefined) {
-    return { readonly: Boolean(nextOpts.readonly), noTools: false };
-  }
-  if (nextOpts.noTools !== undefined) {
-    return { readonly: false, noTools: Boolean(nextOpts.noTools) };
-  }
-  return { readonly: resolved.readonly, noTools: resolved.noTools };
+  return resolveTurnAccess(nextOpts, resolved);
 }
 
 function buildTurnResultObject({
@@ -361,10 +373,12 @@ function buildTurnResultObject({
       if (!result.sessionId) {
         throw new Error(`Step ${result.jobId} (${result.target}) has no resumable session ID.`);
       }
+      const access = resolveContinueAccess(nextOpts, resolved);
+      assertNoToolsSupported(getDriver(preset.target), access.noTools);
       return runAgentTurn(preset, nextPrompt, {
         ...nextOpts,
         cwd: nextOpts.cwd || resolved.cwd,
-        ...resolveContinueAccess(nextOpts, resolved),
+        ...access,
         priorTurn: result,
         stickyEnv,
         env: nextOpts.env || stickyEnv,

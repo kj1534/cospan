@@ -464,6 +464,53 @@ function assertMcpModelDescriptionContract(description) {
   }
 }
 
+async function assertMcpOptionValidation(rpc, repo) {
+  const invalidCalls = [
+    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', no_tools: 'true' } },
+    { name: 'cospan_send', args: { to: 'agy', prompt: 'x', readonly: 1 } },
+    { name: 'cospan_send', args: { to: 'agy', prompt: 'x', restricted: 'yes' } },
+    { name: 'cospan_send', args: { to: 'agy', prompt: 'x', raw: 'no' } },
+    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', no_tools: true, readonly: true } },
+    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: 42 } },
+    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: null } },
+    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: true } },
+    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: {} } },
+    { name: 'cospan_continue', args: { id: 'nope', prompt: 'x', readonly: true } },
+    { name: 'cospan_continue', args: { id: 'nope', prompt: 'x', raw: true } },
+  ];
+  for (const { name, args } of invalidCalls) {
+    const res = await rpc('tools/call', { name, arguments: { cwd: repo, ...args } });
+    assert.equal(res.result.isError, true, `${name} ${JSON.stringify(args)}`);
+    assert.match(res.result.content[0].text, /^cospan: /);
+  }
+
+  const flowInvalidCalls = [
+    { list: true, no_tools: true },
+    { list: true, account: 'lab' },
+    { list: true, readonly: true },
+    { list: 'yes' },
+    { list: true, markdown: 1 },
+    { list: true, restricted: 'yes' },
+    { flow: 'x', prompt: 1 },
+    { flow: 'x', timeout: 1 },
+    { flow: 'x', trace: 1 },
+  ];
+  for (const args of flowInvalidCalls) {
+    const res = await rpc('tools/call', {
+      name: 'cospan_flow',
+      arguments: { cwd: repo, ...args },
+    });
+    assert.equal(res.result.isError, true, JSON.stringify(args));
+    assert.match(res.result.content[0].text, /^cospan(?:_flow)?: /);
+  }
+
+  const emptyAccount = await rpc('tools/call', {
+    name: 'cospan_ask',
+    arguments: { cwd: repo, to: 'agy', prompt: 'empty account reset', account: '' },
+  });
+  assert.equal(emptyAccount.result.isError, false, JSON.stringify(emptyAccount));
+}
+
 test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_wait', async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-mcp-repo-'));
   spawnSync('git', ['init', '-q'], { cwd: repo });
@@ -497,6 +544,8 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     const flowTool = list.result.tools.find((t) => t.name === 'cospan_flow');
     assert.ok(flowTool);
     assert.match(flowTool.description, /\.cospan\/flows\/<name>\/flow\.mjs/);
+
+    await assertMcpOptionValidation(rpc, repo);
 
     const sendCall = await rpc('tools/call', {
       name: 'cospan_send',

@@ -3,8 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 
 const HELP_TEXT =
-  '--mode -p --print --session --no-session --model --thinking --tools ' +
-  '--no-tools --no-mcp --list-models';
+  '--mode -p --print --session --no-session --model --thinking --tools ' + '--no-tools --no-mcp';
 const VALUE_FLAGS = new Set(['--mode', '--session', '--model', '--thinking', '--tools']);
 const BOOL_FLAGS = new Set(['-p', '--print', '--no-session', '--no-tools', '--no-mcp']);
 const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
