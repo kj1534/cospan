@@ -8,6 +8,12 @@ const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
 };
+const NO_TOOLS_PROP = {
+  type: 'boolean',
+  description:
+    'Set true to disable tools and MCP on pi, or built-in tools on codebuddy and claude. ' +
+    'Mutually exclusive with readonly. Other targets reject this option.',
+};
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
   'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
@@ -42,6 +48,7 @@ export const TOOLS = [
             'Set true for read-only inspection/review/research; ' +
             'false (default) allows workspace edits.',
         },
+        no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
           description:
@@ -132,6 +139,11 @@ export const TOOLS = [
           description: 'Optional target filter when `last: true`.',
         },
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
+        no_tools: {
+          ...NO_TOOLS_PROP,
+          description:
+            NO_TOOLS_PROP.description + " Omit or set false to inherit the prior job's mode.",
+        },
         restricted: {
           type: 'boolean',
           description: 'Optional override to opt into OS sandboxing on the continued turn.',
@@ -190,6 +202,7 @@ export const TOOLS = [
         cwd: CWD_PROP,
         to: { type: 'string', enum: TARGET_ENUM, description: 'Target harness ID.' },
         prompt: { type: 'string', description: 'Short question to ask.' },
+        no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
           description: 'Optional override to opt into OS sandboxing.',
@@ -213,6 +226,7 @@ const EXIT_STATUS_LABELS = {
 };
 
 function appendCommonExecFlags(cliArgs, args) {
+  if (args.no_tools === true) cliArgs.push('--no-tools');
   if (args.restricted === true) cliArgs.push('--restricted');
   else if (args.restricted === false) cliArgs.push('--unrestricted');
   if (args.model) cliArgs.push('--model', String(args.model));

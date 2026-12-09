@@ -19,8 +19,8 @@ export function resolveCodebuddyModelAndEffort(options = {}) {
   });
 }
 
-function buildCodebuddyPermissionFlags({ readonly, permissions }) {
-  const deniedTools = readonly ? READONLY_DENIED_TOOLS : [];
+function buildCodebuddyPermissionFlags({ readonly, noTools, permissions }) {
+  const deniedTools = readonly && !noTools ? READONLY_DENIED_TOOLS : [];
   if (permissions !== 'restricted') {
     return ['--dangerously-skip-permissions', ...deniedTools];
   }
@@ -250,6 +250,7 @@ function createCodebuddyStreamSession({ onConversation = () => {} } = {}) {
 
 export const codebuddyDriver = {
   id: 'codebuddy',
+  supportsNoTools: true,
   displayName: 'CodeBuddy CLI',
   installHint:
     'CodeBuddy CLI was not found. Install `@tencent-ai/codebuddy-code` ' +
@@ -270,10 +271,11 @@ export const codebuddyDriver = {
     effort,
     workspace,
     readonly = false,
+    noTools = false,
     permissions = 'unrestricted',
     conversationId = null,
   }) {
-    const effectiveReadonly = kind === 'ask' || Boolean(readonly);
+    const effectiveReadonly = kind === 'ask' || Boolean(readonly) || Boolean(noTools);
     const formatFlags =
       kind === 'ask'
         ? ['--output-format', 'json', '--no-session-persistence']
@@ -281,6 +283,7 @@ export const codebuddyDriver = {
     const resumeFlags = kind !== 'ask' && conversationId ? ['--resume', conversationId] : [];
     const permFlags = buildCodebuddyPermissionFlags({
       readonly: effectiveReadonly,
+      noTools,
       permissions,
     });
     const modelFlags = [
@@ -296,6 +299,7 @@ export const codebuddyDriver = {
       ...resumeFlags,
       ...permFlags,
       ...modelFlags,
+      ...(noTools ? ['--tools', ''] : []),
     ];
     return { args, stdinText: prompt, cwd: workspace };
   },

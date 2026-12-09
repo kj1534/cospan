@@ -9,6 +9,7 @@ import {
 import { readFlowGraph } from '../../runtime/flow/board-graph.mjs';
 import { diagnosticPacket, readTail } from '../../runtime/jobs/diagnostics.mjs';
 import {
+  jobAccessFields,
   liveJobStatus,
   loadState,
   loadTrajectoryJobs,
@@ -208,7 +209,7 @@ function buildBoardJobItem(job, normalizedCallerSessionId, familyEntry = null) {
     status,
     model: job.model || null,
     effort: job.effort || null,
-    readonly: Boolean(job.readonly),
+    ...jobAccessFields(job),
     permissions: job.permissions || 'unrestricted',
     started_at: job.started_at || null,
     finished_at: finishedAt,

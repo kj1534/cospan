@@ -1,6 +1,6 @@
 import { die, JOB_EXIT_CODES } from './contract.mjs';
 import { writeSettledJobResponse } from './diagnostics.mjs';
-import { liveJobStatus, loadState, lookupJob } from './store.mjs';
+import { jobAccessFields, liveJobStatus, loadState, lookupJob } from './store.mjs';
 import { bytes, excerpt } from '../observation.mjs';
 import { readTextRetry } from './state-lock.mjs';
 
@@ -61,7 +61,7 @@ function summarizeBatchJob(job, status) {
   const base = {
     job_id: job.id,
     target: job.target,
-    readonly: Boolean(job.readonly),
+    ...jobAccessFields(job),
     status,
     started_at: job.started_at || null,
   };
@@ -100,6 +100,8 @@ export function boundBatchRunningSummary(summary) {
     out.jobs = out.jobs.map((j) => ({
       job_id: excerpt(j.job_id || '', 128).text,
       target: excerpt(j.target || '', 32).text,
+      readonly: j.readonly,
+      no_tools: j.no_tools,
       status: j.status,
     }));
   }

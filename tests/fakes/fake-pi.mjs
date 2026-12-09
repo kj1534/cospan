@@ -68,7 +68,8 @@ const noSession = flags.has('--no-session');
 const session = resume || randomUUID();
 const model = flags.get('--model') ?? 'default';
 const thinking = flags.get('--thinking') ?? 'default';
-const tools = flags.get('--tools') ?? 'default';
+const noTools = flags.has('--no-tools');
+const tools = flags.get('--tools') ?? (noTools ? 'none' : 'default');
 const noMcp = flags.has('--no-mcp');
 const failMode = process.env.FAKE_PI_FAIL;
 const aborted = process.env.FAKE_PI_ABORT === '1';
@@ -82,17 +83,25 @@ emit('turn_start');
 const delay = Number(process.env.FAKE_PI_DELAY_MS || 0);
 if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
 
-emitTool('read', 'README.md');
-if (tools === 'default' && !flags.has('--no-tools')) {
-  emitTool('edit', 'updated.txt');
-  emitTool('write', 'created.txt');
+if (!noTools) {
+  emitTool('read', 'README.md');
+  if (tools === 'default') {
+    emitTool('edit', 'updated.txt');
+    emitTool('write', 'created.txt');
+  }
 }
 
+const evalVerdict = prompt.includes('[Refine Evaluation — Initial Check')
+  ? { verdict: 'revise', summary: 'Needs polish', feedback: 'Polish the answer' }
+  : prompt.includes('[Refine Evaluation — Confirmation Check')
+    ? { verdict: 'pass', summary: 'Confirmed after rework' }
+    : null;
 const text =
   `Status: DONE\npi_model=${model} thinking=${thinking} tools=${tools} no_mcp=${noMcp} ` +
   `no_session=${noSession} ` +
   `resumed=${Boolean(resume)} session=${noSession ? 'none' : session} cwd=${cwd}\n` +
-  `prompt_echo=${prompt}`;
+  `prompt_echo=${prompt}` +
+  (evalVerdict ? `\n<cospan-json>${JSON.stringify(evalVerdict)}</cospan-json>` : '');
 const errorMessage = failMode === '1' ? 'Pi model request failed' : undefined;
 const message = {
   role: 'assistant',

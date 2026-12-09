@@ -81,6 +81,7 @@ export const CLI_CONTRACT_SPECS = {
         '--dangerously-skip-permissions',
         '--restricted',
         '--disallowed-tools',
+        '--tools',
         '--no-session-persistence',
       ],
     },

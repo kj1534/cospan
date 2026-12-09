@@ -421,6 +421,7 @@ test('codebuddy flows scan with the exact model', () => {
           role: null,
           effort: 'medium',
           readonly: false,
+          noTools: false,
         },
       },
     ],

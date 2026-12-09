@@ -17,9 +17,9 @@ export function resolveClaudeModelAndEffort(options = {}) {
   });
 }
 
-function buildClaudePermissionFlags({ readonly, permissions }) {
+function buildClaudePermissionFlags({ readonly, noTools, permissions }) {
   if (permissions !== 'restricted') {
-    return readonly
+    return readonly && !noTools
       ? ['--dangerously-skip-permissions', '--disallowed-tools', 'Edit,Write,NotebookEdit']
       : ['--dangerously-skip-permissions'];
   }
@@ -120,6 +120,7 @@ function claudeResultMetadata(resultEvent) {
 
 export const claudeDriver = {
   id: 'claude',
+  supportsNoTools: true,
   displayName: 'Anthropic Claude Code CLI',
   installHint:
     'Claude Code CLI was not found. Install `@anthropic-ai/claude-code` or `brew install claude`' +
@@ -140,16 +141,21 @@ export const claudeDriver = {
     effort = 'high',
     workspace,
     readonly = false,
+    noTools = false,
     permissions = 'unrestricted',
     conversationId = null,
   }) {
-    const effectiveReadonly = kind === 'ask' || Boolean(readonly);
+    const effectiveReadonly = kind === 'ask' || readonly || noTools;
     const formatFlags =
       kind === 'ask'
         ? ['--output-format', 'json', '--no-session-persistence']
         : ['--output-format', 'stream-json', '--verbose'];
     const resumeFlags = kind !== 'ask' && conversationId ? ['--resume', conversationId] : [];
-    const permFlags = buildClaudePermissionFlags({ readonly: effectiveReadonly, permissions });
+    const permFlags = buildClaudePermissionFlags({
+      readonly: effectiveReadonly,
+      noTools,
+      permissions,
+    });
     const modelFlags = [
       ...(model ? ['--model', model] : []),
       ...(effort ? ['--effort', effort] : []),
@@ -163,6 +169,7 @@ export const claudeDriver = {
       ...resumeFlags,
       ...permFlags,
       ...modelFlags,
+      ...(noTools ? ['--tools', ''] : []),
     ];
     return { args, stdinText: prompt, cwd: workspace };
   },

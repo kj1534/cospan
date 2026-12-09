@@ -243,6 +243,7 @@ test('Pi flows scan and run with the exact model and thinking effort', () => {
           role: null,
           effort: 'medium',
           readonly: false,
+          noTools: false,
         },
       },
     ],

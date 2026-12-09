@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_SEND_TIMEOUT, durationToMs, parseValidSendTimeout } from '../jobs/contract.mjs';
-import { getDriver } from '../drivers/index.mjs';
+import { assertNoToolsSupported, getDriver } from '../drivers/index.mjs';
 import { cliCommandPrefix, resolveCospanBinPath } from '../targets/package-bin.mjs';
 import { workspaceStateDir } from '../jobs/store.mjs';
 import { excerpt } from '../observation.mjs';
@@ -89,6 +89,10 @@ export function agent(spec, options = {}) {
   }
   const { target, model } = parseAgentSpec(spec, options);
   const driver = getDriver(target);
+  if (options.noTools && options.readonly) {
+    throw new Error('agent(spec, options) cannot combine `noTools` and `readonly`.');
+  }
+  assertNoToolsSupported(driver, Boolean(options.noTools));
   const validatedTimeout =
     options.timeout !== undefined && options.timeout !== null
       ? parseValidSendTimeout(options.timeout)
@@ -103,6 +107,7 @@ export function agent(spec, options = {}) {
     model: { value: model, enumerable: true },
     effort: { value: options.effort, enumerable: true },
     readonly: { value: Boolean(options.readonly), enumerable: true },
+    noTools: { value: Boolean(options.noTools), enumerable: true },
     timeout: { value: validatedTimeout, enumerable: true },
     cwd: { value: options.cwd || null, enumerable: true },
     instructions: { value: options.instructions || '', enumerable: true },
@@ -162,7 +167,7 @@ export async function synthesize(prompt, opts = {}) {
   const settled = await Promise.allSettled(
     agents.map((member, i) =>
       runAgentTurn(member, prompt, {
-        readonly: true,
+        ...(member.noTools ? { noTools: true } : { readonly: true }),
         schema: null,
         stage,
         groupId,
@@ -180,7 +185,7 @@ export async function synthesize(prompt, opts = {}) {
 
   const synthPrompt = buildSynthesisPrompt(prompt, proposals);
   const synthTurn = await runAgentTurn(synthesizer, synthPrompt, {
-    readonly: true,
+    ...(synthesizer.noTools ? { noTools: true } : { readonly: true }),
     stage,
     groupId,
     role: 'synthesizer',
@@ -218,6 +223,7 @@ function buildWorkerRosterSpec(name, rawDef) {
     model: preset.model ?? null,
     effort: preset.effort ?? null,
     readonly: Boolean(preset.readonly),
+    noTools: Boolean(preset.noTools),
     timeout: preset.timeout || null,
     instructions: preset.instructions || '',
     description: (inlineDesc || preset.description || preset.role || '').trim(),
@@ -262,7 +268,7 @@ function buildOrchestrateLeadPrompt(prompt, workerMap, isolation) {
   const cmd = cliCommandPrefix(resolveCospanBinPath());
   const waitTimeout = resolveOrchestrateWaitTimeout(workerMap);
   const rows = Object.values(workerMap).map((w) => {
-    const mode = w.readonly ? 'readonly' : 'writable';
+    const mode = w.noTools ? 'no-tools' : w.readonly ? 'readonly' : 'writable';
     const modelTag = w.model ? `${w.target}/${w.model}` : w.target;
     const suitedFor = formatTableCell(w.description || 'General subtask execution');
     return `| \`${w.name}\` | \`${modelTag}\` | ${mode} | ${suitedFor} |`;
@@ -488,7 +494,7 @@ async function runLlmEvaluation(params) {
   const prompt = buildLlmEvalPrompt({ ...params, manifest, canResumeEval });
   const turnOpts = {
     cwd: workCwd,
-    readonly: true,
+    ...(evaluator.noTools ? { noTools: true } : { readonly: true }),
     schema: REFINE_VERDICT_SCHEMA,
     stage: evalStageName(stage, round),
     groupId,

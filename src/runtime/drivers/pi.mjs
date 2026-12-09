@@ -210,6 +210,7 @@ function createPiStreamSession({ onConversation = () => {} } = {}) {
 
 export const piDriver = {
   id: 'pi',
+  supportsNoTools: true,
   displayName: 'Pi Coding Agent',
   installHint:
     'Pi Coding Agent was not found. Install `@earendil-works/pi-coding-agent` ' +
@@ -230,12 +231,14 @@ export const piDriver = {
     effort,
     workspace,
     readonly = false,
+    noTools = false,
     conversationId = null,
   }) {
     const args = ['--mode', 'json', '-p'];
     if (kind === 'ask') args.push('--no-session');
     else if (conversationId) args.push('--session', conversationId);
-    if (kind === 'ask' || readonly) args.push('--tools', READONLY_TOOLS, '--no-mcp');
+    if (noTools) args.push('--no-tools', '--no-mcp');
+    else if (kind === 'ask' || readonly) args.push('--tools', READONLY_TOOLS, '--no-mcp');
     if (model) args.push('--model', model);
     if (effort) args.push('--thinking', effort);
     return { args, stdinText: prompt, cwd: workspace };
