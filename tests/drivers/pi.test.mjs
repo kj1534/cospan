@@ -54,10 +54,13 @@ test('Pi launch uses stdin, ephemeral asks, tool allowlists and native session r
   const workspace = '/path with spaces';
   const base = ['--mode', 'json', '-p'];
   const readOnly = ['--tools', 'read,grep,find,ls', '--no-mcp'];
+  assert.equal(piDriver.supportsNoTools, true);
   const inputs = [
     [{}, base],
     [{ model: '', effort: '' }, base],
     [{ readonly: true }, [...base, ...readOnly]],
+    [{ noTools: true }, [...base, '--no-tools', '--no-mcp']],
+    [{ kind: 'ask', noTools: true }, [...base, '--no-session', '--no-tools', '--no-mcp']],
     [{ kind: 'ask', conversationId: 'unused' }, [...base, '--no-session', ...readOnly]],
     [{ conversationId: 'session-1' }, [...base, '--session', 'session-1']],
     [

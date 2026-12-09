@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 
 const MAX_DIRTY_STATUS_LINES = 100;
 const MAX_DIRTY_STATUS_BYTES = 16 * 1024;
+const NO_TOOLS_NOTE = 'prompt-only, no file/shell/MCP tools available';
 export const FOOTER_WARNING_HEADER = '[cospan warning]';
 export const FOOTER_DELTA_HEADER = '[cospan workspace delta]';
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -110,12 +111,14 @@ export function wrapPrompt({
   cwd,
   branch,
   readonly,
+  noTools,
   preExistingPorcelain,
   isContinuation = false,
   raw = false,
 }) {
   if (raw) return prompt;
   if (isContinuation) {
+    if (noTools) return `[cospan follow-up | mode: no-tools — ${NO_TOOLS_NOTE}]\n\n${prompt}`;
     const modeNote = readonly
       ? '[cospan follow-up | mode: readonly — do not create, edit, or delete files]'
       : '[cospan follow-up | mode: writable — ' +
@@ -126,17 +129,19 @@ export function wrapPrompt({
   const lines = [
     '[cospan delegation context]',
     `- Workspace: ${cwd} (git branch: ${branch}, date: ${new Date().toISOString().slice(0, 10)})`,
-    readonly
-      ? '- Access mode: READ-ONLY. Inspect and analyze freely; ' +
-        'do NOT create, edit, or delete any files.'
-      : '- Access mode: WRITABLE. You may edit workspace files needed for the task.',
+    noTools
+      ? `- Access mode: NO-TOOLS (${NO_TOOLS_NOTE}).`
+      : readonly
+        ? '- Access mode: READ-ONLY. Inspect and analyze freely; ' +
+          'do NOT create, edit, or delete any files.'
+        : '- Access mode: WRITABLE. You may edit workspace files needed for the task.',
     '- Safety guardrails (default-closed unless the task explicitly asks): ' +
       'never run `git commit`, `git push`, `git reset`, `git clean`, branch switches, ' +
       'package publishes, or destructive system commands.',
     '- Begin your final response with `Status: DONE`, `Status: DONE_WITH_CONCERNS`, ' +
       'or `Status: BLOCKED` followed by a concise, concrete report.',
   ];
-  const dirtyBlock = !readonly ? formatDirtyContext(preExistingPorcelain) : '';
+  const dirtyBlock = readonly || noTools ? '' : formatDirtyContext(preExistingPorcelain);
   if (dirtyBlock) lines.push(`- ${dirtyBlock}`);
 
   return `${lines.join('\n')}\n\n[Task]\n${prompt}`;

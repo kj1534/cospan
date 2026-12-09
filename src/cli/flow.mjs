@@ -367,8 +367,17 @@ function loadValidatedRosterWorker(workerName, cwd, currentRoot) {
   return { roster, worker };
 }
 
+function rejectFlowSpawnAccessFlags(opts) {
+  if (!opts.noTools && !opts.readonly) return;
+  die(
+    '`cospan flow spawn` uses worker roster access settings; ' +
+      'omit `--no-tools` and `--readonly`'
+  );
+}
+
 function cmdFlowSpawn(opts, workerName) {
   if (!workerName) die('`cospan flow spawn` requires `<worker-name>`');
+  rejectFlowSpawnAccessFlags(opts);
   const cwd = process.cwd();
   const currentRoot = repoRoot(cwd);
   const task = readTaskPrompt(opts);
@@ -388,6 +397,7 @@ function cmdFlowSpawn(opts, workerName) {
     target: worker.target,
     prompt: parts.join('\n\n'),
     readonly: Boolean(worker.readonly),
+    noTools: Boolean(worker.noTools),
     permissions: roster.permissions || null,
     explicitConfigPath: roster.explicit_config_path || fallbackConfig,
     model: worker.model || undefined,
@@ -412,6 +422,7 @@ function cmdFlowSpawn(opts, workerName) {
         target: record.target,
         status: record.status,
         readonly: record.readonly,
+        ...(record.no_tools ? { no_tools: true } : {}),
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
@@ -427,15 +438,22 @@ function cmdFlowSpawn(opts, workerName) {
 
 // --- `cospan flow` CLI entrypoint ---
 
+function rejectFlowAccessFlags(opts) {
+  if (opts.readonly) {
+    die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
+  }
+  if (opts.noTools) {
+    die('`flow` tool access is configured per-agent via `agent(..., { noTools: true })`');
+  }
+}
+
 export async function cmdFlow(opts) {
   const first = opts._[0] || '';
   if (first === 'list') return cmdFlowList(opts);
   if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
   if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
 
-  if (opts.readonly) {
-    die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
-  }
+  rejectFlowAccessFlags(opts);
   if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
   if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
   validatePermissionsFlags(opts);

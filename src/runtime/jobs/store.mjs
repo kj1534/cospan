@@ -151,6 +151,14 @@ export function refreshJobs(state) {
   for (const job of state.jobs || []) Object.assign(job, liveJobOutcome(job));
 }
 
+export function jobAccessLabel(job) {
+  return job.no_tools ? 'no-tools' : job.readonly ? 'readonly' : 'writable';
+}
+
+export function jobAccessFields(job) {
+  return { readonly: Boolean(job.readonly), no_tools: Boolean(job.no_tools) };
+}
+
 function unlinkFlowRosterArtifacts(old) {
   if (old.target !== 'flow' || !old.spec_file || !old.id) return;
   const jobsDir = path.dirname(old.spec_file);

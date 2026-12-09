@@ -282,12 +282,13 @@
       const { state, t } = this.board;
 
       const tr = t();
-      const sig = JSON.stringify([job.readonly, job.worktree_name, state.lang]);
+      const readOnly = Boolean(job.readonly || job.no_tools);
+      const sig = JSON.stringify([readOnly, job.worktree_name, state.lang]);
       if (detailRec.chipsSig === sig) return;
       detailRec.chipsSig = sig;
       detailRec.chips.textContent = '';
       // The model is already on the row above; the strip only adds what the row cannot show.
-      if (job.readonly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
+      if (readOnly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
       if (job.worktree_name) {
         const wt = el('span', 'cospan-meta-chip is-worktree cospan-mono');
         wt.title = job.workspace_root || job.worktree_name;

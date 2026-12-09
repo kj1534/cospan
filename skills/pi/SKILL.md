@@ -17,6 +17,7 @@ Always prefer the bundled `cospan` MCP tools over raw shell command calls—they
    - `to`: `"pi"`
    - `prompt`: your task instructions
    - `readonly`: `true` for read-only inspection/review, `false` (default) when file edits are allowed
+   - `no_tools`: `true` for prompt-only work. Mutually exclusive with `readonly`. Disables tools and MCP support via `--no-tools` and `--no-mcp`.
    - `model` *(optional)* / `effort` *(optional)* / `raw` *(optional)* / `timeout` *(optional, e.g. `"60m"`)*
    - **Models & effort (verbatim shortcut contract)**: pass explicit full model IDs or `<provider>/<model>` verbatim when specified, or omit `model` / `--model` when unspecified so `cospan` uses effective target defaults (defaults to `inherit` to use Pi model and thinking settings). **Never guess or expand version numbers (such as `gpt-6.0-*`) or append effort suffixes (such as `-medium`) on the host side**—always pass reasoning effort separately via `effort` / `--effort` (supported `--effort`: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) and let `cospan` resolve shortcuts deterministically at runtime.
 
@@ -42,6 +43,6 @@ Always prefer the bundled `cospan` MCP tools over raw shell command calls—they
 
 Run unsandboxed in your workspace directory:
 ```bash
-node "<skill-dir>/../../bin/cospan.mjs" send --to pi [--readonly] --prompt "<task>"
+node "<skill-dir>/../../bin/cospan.mjs" send --to pi [--readonly|--no-tools] --prompt "<task>"
 node "<skill-dir>/../../bin/cospan.mjs" wait <job-id...> --timeout 10m
 ```

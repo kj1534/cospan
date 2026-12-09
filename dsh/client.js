@@ -4223,7 +4223,7 @@ ol.cospan-md-list {
           }
           if (job.caller_match) parts.push(tr.thisSession);
           if (job.worktree_name) parts.push(`wt:${job.worktree_name}`);
-          if (job.readonly) parts.push(tr.readOnly);
+          if (job.readonly || job.no_tools) parts.push(tr.readOnly);
           parts.push(job.id);
           return parts.join('\n');
         }
@@ -5009,12 +5009,13 @@ ol.cospan-md-list {
             const { state, t } = this.board;
 
             const tr = t();
-            const sig = JSON.stringify([job.readonly, job.worktree_name, state.lang]);
+            const readOnly = Boolean(job.readonly || job.no_tools);
+            const sig = JSON.stringify([readOnly, job.worktree_name, state.lang]);
             if (detailRec.chipsSig === sig) return;
             detailRec.chipsSig = sig;
             detailRec.chips.textContent = '';
             // The model is already on the row above; the strip only adds what the row cannot show.
-            if (job.readonly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
+            if (readOnly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
             if (job.worktree_name) {
               const wt = el('span', 'cospan-meta-chip is-worktree cospan-mono');
               wt.title = job.workspace_root || job.worktree_name;

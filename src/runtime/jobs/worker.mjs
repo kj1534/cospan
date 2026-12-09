@@ -8,8 +8,8 @@ import {
   gitPorcelain,
   wrapPrompt,
 } from './envelope.mjs';
-import { getDriver } from '../drivers/index.mjs';
 import { formatCliFailure } from './diagnostics.mjs';
+import { assertNoToolsSupported, getDriver } from '../drivers/index.mjs';
 import { runStreaming } from './stream-worker.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../targets/registry.mjs';
 import { buildTargetEnv } from '../targets/spawn-env.mjs';
@@ -64,6 +64,7 @@ export function launchDetachedJob(opts) {
     target,
     prompt,
     readonly,
+    noTools,
     permissions = null,
     explicitConfigPath = null,
     raw,
@@ -81,6 +82,7 @@ export function launchDetachedJob(opts) {
     cwd = process.cwd(),
   } = opts;
   const driver = getDriver(target);
+  assertNoToolsSupported(driver, Boolean(noTools));
   const binary = resolveRequiredTargetBinary(driver);
   const root = repoRoot(cwd);
   const { config } = loadEffectiveConfig({ workspaceRoot: root, explicitConfigPath });
@@ -91,6 +93,7 @@ export function launchDetachedJob(opts) {
 
   const baseMeta = {
     readonly: Boolean(readonly),
+    no_tools: Boolean(noTools),
     permissions: effectivePermissions,
     raw: Boolean(raw),
     model: resolvedCfg.model,
@@ -138,13 +141,14 @@ export function launchDetachedJob(opts) {
 function appendWorkspaceDeltaReport(baseDeliverable, spec, delta, initialWarnings) {
   let deliverable = baseDeliverable;
   let hasWarnings = initialWarnings;
-  if (spec.readonly && delta.length > 0) {
+  if ((spec.readonly || spec.no_tools) && delta.length > 0) {
     hasWarnings = true;
+    const flag = spec.no_tools ? '--no-tools' : '--readonly';
     deliverable +=
-      `\n\n---\n${FOOTER_WARNING_HEADER} Job ran with --readonly, ` +
+      `\n\n---\n${FOOTER_WARNING_HEADER} Job ran with ${flag}, ` +
       'but working-tree changes were detected during execution:\n' +
       delta.map((d) => `- ${d}`).join('\n');
-  } else if (!spec.readonly && !spec.raw && delta.length > 0) {
+  } else if (!spec.raw && delta.length > 0) {
     deliverable +=
       `\n\n---\n${FOOTER_DELTA_HEADER}\n` +
       delta
@@ -240,6 +244,7 @@ export async function cmdWorker(jobId) {
         cwd: spec.cwd,
         branch: gitBranch(spec.cwd),
         readonly: spec.readonly,
+        noTools: spec.no_tools,
         preExistingPorcelain: beforePorcelain,
         isContinuation: Boolean(spec.conversation_id),
         raw: spec.raw,
@@ -252,6 +257,7 @@ export async function cmdWorker(jobId) {
         timeout: spec.timeout,
         workspace: spec.root,
         readonly: spec.readonly,
+        noTools: Boolean(spec.no_tools),
         permissions: spec.permissions || 'unrestricted',
         conversationId: spec.conversation_id,
       });

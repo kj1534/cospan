@@ -185,6 +185,7 @@ function presetFromSpec(spec, opts) {
     role: opts.role ?? null,
     effort: opts.effort ?? null,
     readonly: Boolean(opts.readonly),
+    noTools: Boolean(opts.noTools),
   };
 }
 
@@ -202,6 +203,7 @@ function parseAgentCall(tokens, openIdx) {
     role: pick('role'),
     effort: pick('effort'),
     readonly: pick('readonly'),
+    noTools: pick('noTools'),
   });
 }
 

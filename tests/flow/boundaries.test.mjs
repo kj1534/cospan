@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { agent } from '../../src/runtime/flow/index.mjs';
+import { FAKE_FILES } from '../helpers/paths.mjs';
 import { extractStructuredJson, validateJsonSchema } from '../../src/runtime/flow/schema.mjs';
 import { loadState, updateState, workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
@@ -41,6 +43,14 @@ test('access preservation: .continue() readonly, --readonly, --restricted, --con
     });
     assert.notEqual(roReject.code, 0);
     assert.match(roReject.stderr, /agent\(\.\.\., \{ readonly: true \}\)/);
+
+    for (const flag of ['--readonly', '--no-tools']) {
+      const spawn = runFlowCospan(['flow', 'spawn', 'worker', flag, '--prompt', 'x'], {
+        cwd: repo,
+      });
+      assert.equal(spawn.code, 1, spawn.stdout + spawn.stderr);
+      assert.match(spawn.stderr, /uses worker roster access settings/);
+    }
 
     const customCfg = path.join(repo, 'custom-cospan.json');
     fs.writeFileSync(
@@ -210,4 +220,76 @@ test('schema.mjs authoritative last <cospan-json> block, deep equality, and stri
   const unsupported = validateJsonSchema({ a: 1 }, { anyOf: [{ type: 'string' }] });
   assert.equal(unsupported.ok, false);
   assert.match(unsupported.errors[0], /unsupported schema keyword "anyOf"/);
+});
+
+test('flow noTools validation and explicit access switches on Session.continue()', (t) => {
+  assert.throws(() => agent('codex', { noTools: true }), /--no-tools.*target "codex"/);
+  assert.throws(() => agent('claude', { readonly: true, noTools: true }), /cannot combine/);
+  assert.throws(() => agent('claude', { noTools: 'false' }), /noTools.*boolean/);
+
+  const repo = makeTempGitRepo();
+  t.after(() => {
+    rmFlowDir(repo);
+    rmFlowDir(repo + '-cospan-cfg');
+  });
+  const file = path.join(repo, 'access.mjs');
+  fs.writeFileSync(
+    file,
+    `
+    import assert from 'node:assert/strict';
+    import { agent } from 'cospan/flow';
+    const preset = agent('claude/opus', { noTools: true });
+
+    function check(turn, readonly, noTools) {
+      assert.equal(turn.readonly, readonly);
+      assert.equal(turn.noTools, noTools);
+      assert.equal(turn.rawJob.readonly, readonly);
+      assert.equal(turn.rawJob.no_tools, noTools);
+      assert.match(turn.text, noTools ? /tools=none mcp=disabled/ : /tools=default mcp=enabled/);
+    }
+
+    export default async ({ prompt }) => {
+      const first = await preset.run(prompt);
+      check(first, false, true);
+      assert.equal(first.diff, '');
+      assert.equal(first.turnDiff, '');
+      assert.throws(
+        () => first.continue(prompt, { readonly: true, noTools: true }),
+        /cannot combine/,
+      );
+
+      for (const [options, readonly, noTools] of [
+        [{}, false, true],
+        [{ readonly: false, noTools: true }, false, true],
+        [{ readonly: false }, false, false],
+        [{ noTools: false }, false, false],
+        [{ readonly: true, noTools: false }, true, false],
+      ]) {
+        const turn = await first.continue(prompt, options);
+        check(turn, readonly, noTools);
+        assert.equal(turn.sessionId, first.sessionId);
+        assert.equal(turn.rawJob.continued_from, first.jobId);
+        if (readonly) check(await turn.continue(prompt, { noTools: false }), false, false);
+      }
+      check(await preset.run(prompt, { readonly: false }), false, false);
+      return 'FLOW_ACCESS_OK';
+    };
+  `
+  );
+  const run = () =>
+    runFlowCospan(['flow', file, '--foreground', '--prompt', 'Check access'], {
+      cwd: repo,
+      env: { CLAUDE_BIN: FAKE_FILES.claude },
+    });
+  const result = run();
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /FLOW_ACCESS_OK/);
+
+  fs.writeFileSync(
+    file,
+    "import { agent } from 'cospan/flow'; export default agent('codex', { noTools: true });"
+  );
+  const invalid = run();
+  assert.equal(invalid.code, 3, invalid.stdout + invalid.stderr);
+  assert.match(invalid.stdout + invalid.stderr, /--no-tools.* is not supported for target "codex"/);
 });

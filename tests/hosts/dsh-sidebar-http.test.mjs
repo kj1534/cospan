@@ -7,11 +7,21 @@ import { apply as applyDshPlugin } from '../../dsh/index.mjs';
 import { listGlobalRepos } from '../../src/hosts/sidebar/global-index.mjs';
 import { startSidecarServer } from '../../src/hosts/sidebar/sidecar-server.mjs';
 import { loadState, updateState } from '../../src/runtime/jobs/store.mjs';
-import { cancelBoardJob, listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
+import {
+  cancelBoardJob,
+  listWorkspaceBoard,
+  readBoardJobDetail,
+} from '../../src/hosts/sidebar/state.mjs';
 import { syncDshClient } from '../../src/hosts/install/dsh-client-sync.mjs';
-import { settle, withBoardDom } from '../helpers/board-dom.mjs';
+import { jobListing, settle, withBoardDom } from '../helpers/board-dom.mjs';
 import { ROOT_DIR } from '../helpers/paths.mjs';
-import { loadDshClientModule, runCospanInHome, withTempWorkspaces } from '../helpers/sidebar.mjs';
+import {
+  loadDshClientModule,
+  runCospanInHome,
+  seedTrajectory,
+  withTempWorkspace,
+  withTempWorkspaces,
+} from '../helpers/sidebar.mjs';
 
 function mountConnectionFetch(services = {}) {
   let registered = null;
@@ -506,5 +516,35 @@ test('synced DSH sidebar inherits host fonts and remembers the scale across moun
     body.style.setProperty('--dsh-content-font-size', '16px');
     await settle();
     assert.equal(detached.style.getPropertyValue('--cospan-scale'), '1.08');
+  });
+});
+
+test('sidebar shows no-tools jobs as read-only and keeps both access fields', async () => {
+  await withTempWorkspace(async ({ repo }) => {
+    const id = 'pi-prompt-only';
+    seedTrajectory(repo, [{ id, cwd: repo, target: 'pi', status: 'done', no_tools: true }]);
+    const [job] = listWorkspaceBoard(repo, { scope: 'all' }).jobs;
+    const detail = readBoardJobDetail(repo, id);
+    for (const record of [job, detail.diagnostics]) {
+      assert.equal(record.readonly, false);
+      assert.equal(record.no_tools, true);
+    }
+    await withBoardDom(async ({ CospanBoard, container }) => {
+      const board = CospanBoard.mount(container, {
+        ...jobListing(() => [{ ...job, caller_match: true }], job.workspace_root),
+        fetchDetail: async () => detail,
+      });
+      try {
+        await settle();
+        const summary = container.querySelector('.cospan-task-summary');
+        assert.match(summary.title, /\bread-only\b/);
+        assert.ok(summary.querySelector('.cospan-task-icon path[fill="#8B5CF6"]'));
+        summary.click();
+        await settle();
+        assert.equal(container.querySelector('.cospan-meta-chip')?.textContent, 'read-only');
+      } finally {
+        board.destroy();
+      }
+    });
   });
 });

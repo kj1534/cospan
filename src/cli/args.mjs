@@ -23,6 +23,8 @@ const VALUE_FLAGS = new Set([
 
 const BOOL_FLAGS = new Set([
   '--readonly',
+  '--no-tools',
+  '--writable',
   '--foreground',
   '--restricted',
   '--unrestricted',
@@ -54,6 +56,7 @@ const BOOL_FLAG_ALIASES = {
   '-v': 'version',
   '--version': 'version',
   '--no-codex-cli': 'noCodexCli',
+  '--no-tools': 'noTools',
   '--full-access': 'unrestricted',
   '--unrestricted': 'unrestricted',
 };
@@ -115,12 +118,24 @@ export function parseCliArgs(argv) {
     opts._.push(token);
     i += 1;
   }
+  if (opts.writable && subcmd !== 'continue' && subcmd !== 'restart') {
+    die('`--writable` is only supported by `continue` and `restart`');
+  }
   return { subcmd, opts };
 }
 
 export function validatePermissionsFlags(opts) {
   if (opts.restricted && opts.unrestricted) {
     die('cannot combine `--restricted` and `--unrestricted`');
+  }
+}
+
+export function validateToolAccessFlags(opts) {
+  if (opts.writable && (opts.noTools || opts.readonly)) {
+    die('cannot combine `--writable` with `--readonly` or `--no-tools`');
+  }
+  if (opts.noTools && opts.readonly) {
+    die('cannot combine `--no-tools` and `--readonly`');
   }
 }
 
@@ -195,20 +210,23 @@ export function printHelp() {
       'headless session primitive',
     '',
     'Usage:',
-    '  cospan send --to <agy|codex|claude|dsh|grok|pi> [--readonly] [--restricted|--unrestricted]',
+    '  cospan send --to <agy|codex|claude|dsh|grok|pi> [--readonly|--no-tools]',
+    '    [--restricted|--unrestricted]',
     '    [--wait] [--raw] [--model <id>] [--effort <lvl>] [--timeout <dur>]',
     '    [--config <path>] (--prompt <t> | --prompt-file <p> | --stdin)',
-    '  cospan ask  --to <agy|codex|claude|dsh|grok|pi> [--restricted|--unrestricted]',
-    '    [--model <id>] [--effort <lvl>] [--timeout <dur>] [--config <path>]',
+    '  cospan ask  --to <agy|codex|claude|dsh|grok|pi> [--no-tools]',
+    '    [--restricted|--unrestricted] [--model <id>] [--effort <lvl>]',
+    '    [--timeout <dur>] [--config <path>]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan continue (--id <job-id> | --last [--to <target>]) [--wait]',
+    '    [--readonly|--no-tools|--writable]',
     '    [--restricted|--unrestricted] [--timeout <dur>] [--model <id>] [--effort <lvl>]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan wait [<job-id>...] [--timeout <dur>]',
     '  cospan observe [<job-id>]',
     '  cospan result [<job-id>]',
     '  cospan cancel <job-id>',
-    '  cospan restart <job-id> [--wait] [--timeout <dur>]',
+    '  cospan restart <job-id> [--readonly|--no-tools|--writable] [--wait] [--timeout <dur>]',
     '  cospan status [<job-id>]',
     '  cospan flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
     '    [--timeout <dur>] [--config <path>] [--json] (--prompt <t> | --prompt-file <p> | --stdin)',
@@ -222,6 +240,9 @@ export function printHelp() {
     '  cospan install [--host all|agy|codex] [--force] [--no-codex-cli] [--json]',
     '',
     ...formatHelpEffortLines(),
+    'Continue and restart inherit the prior access mode unless overridden.',
+    '`--writable` restores tool access and allows workspace edits.',
+    '`--no-tools` disables tools and MCP servers for Claude and Pi.',
     '',
     'Exit codes for `wait` / `--wait` / `status <id>`:',
     '  0 = done | 2 = running | 3 = error/crashed | 4 = canceled | 5 = attention (resumable)',

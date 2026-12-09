@@ -148,7 +148,7 @@
     }
     if (job.caller_match) parts.push(tr.thisSession);
     if (job.worktree_name) parts.push(`wt:${job.worktree_name}`);
-    if (job.readonly) parts.push(tr.readOnly);
+    if (job.readonly || job.no_tools) parts.push(tr.readOnly);
     parts.push(job.id);
     return parts.join('\n');
   }

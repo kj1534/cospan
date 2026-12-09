@@ -39,6 +39,9 @@ const TARGET_DOCS = {
     strengths:
       'Delegate code review, architectural analysis, repository debugging, ' +
       'or scoped implementation tasks to Anthropic Claude Code CLI.',
+    noToolsNote:
+      'Uses an empty tool allowlist and `--strict-mcp-config`. Claude Code reports an error ' +
+      'if enterprise-managed MCP policy rejects this mode.',
   },
   dsh: {
     title: 'DeepSeek Harness (`dsh`)',
@@ -62,6 +65,7 @@ const TARGET_DOCS = {
     title: 'Pi Coding Agent (`pi`)',
     defaultNote: 'defaults to `inherit` to use Pi model and thinking settings',
     strengths: 'Delegate repository research, review, and scoped implementation to Pi.',
+    noToolsNote: 'Disables tools and MCP support via `--no-tools` and `--no-mcp`.',
     permissionsNote:
       'Read-only runs and `ask` use `--tools read,grep,find,ls` and `--no-mcp`. ' +
       'Pi enforces this allowlist at the CLI tool level, without OS sandboxing. ' +
@@ -223,6 +227,7 @@ function renderAgyWaitRecipeSection(cmd, useInlineWait) {
 function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
   const waitFlag = useInlineWait ? ' --wait' : '';
   const effortOptions = TARGET_EFFORTS[targetId].values.join('|');
+  const accessFlags = doc.noToolsNote ? '[--readonly|--no-tools]' : '[--readonly]';
   const launchTitle = useInlineWait
     ? 'Managed delegation (`send --wait`, default for any real task or tool-using work)'
     : 'Background session (`send`, default for any real task or tool-using work)';
@@ -238,12 +243,16 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `## 1. Launch (\`send${waitFlag}\` vs \`ask\`)\n\n` +
     `- **${launchTitle}:**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} send --to ${targetId}${waitFlag} [--readonly]${restrictedFlag} [--raw] \\\n` +
+    `  ${cmd} send --to ${targetId}${waitFlag} ${accessFlags}${restrictedFlag} [--raw] \\\n` +
     `    [--model <id>] [--effort <${effortOptions}>] [--timeout 60m] --prompt "<task>"\n` +
     `  \`\`\`\n` +
     `  - **Permissions**: ${permissionsNote}\n` +
     `  - Add \`--readonly\` for research, review, or verification where ${targetId} must NOT ` +
     `modify workspace files.\n` +
+    (doc.noToolsNote
+      ? `  - Use \`--no-tools\` for prompt-only work (mutually exclusive with \`--readonly\`). ` +
+        `${doc.noToolsNote}\n`
+      : '') +
     `  - Omit \`--readonly\` when ${targetId} should edit files in the current workspace ` +
     `(pre-existing dirty paths are automatically listed in the envelope, and post-run file ` +
     `deltas are appended to the result).\n` +
@@ -255,7 +264,8 @@ function renderAgyLaunchAndWaitSections(targetId, cmd, doc, useInlineWait) {
     `- **Fast ${targetId === 'pi' ? 'read-only' : 'zero-tool'} foreground check ` +
     `(\`ask\`, seconds-long factual Q&A only):**\n` +
     `  \`\`\`bash\n` +
-    `  ${cmd} ask --to ${targetId} --prompt "<short question>"\n` +
+    `  ${cmd} ask --to ${targetId}${doc.noToolsNote ? ' [--no-tools]' : ''} ` +
+    `--prompt "<short question>"\n` +
     `  \`\`\`\n\n` +
     renderAgyWaitRecipeSection(cmd, useInlineWait)
   );
@@ -399,6 +409,10 @@ function renderCodexMcpDetails(targetId, doc) {
     `   - \`prompt\`: your task instructions\n` +
     `   - \`readonly\`: \`true\` for read-only inspection/review, \`false\` (default) when file ` +
     `edits are allowed\n` +
+    (doc.noToolsNote
+      ? `   - \`no_tools\`: \`true\` for prompt-only work. ` +
+        `Mutually exclusive with \`readonly\`. ${doc.noToolsNote}\n`
+      : '') +
     (targetId === 'pi'
       ? ''
       : `   - \`restricted\` *(optional)*: \`true\` to opt into strict OS sandboxing ` +
@@ -468,7 +482,8 @@ export function renderCodexHostTargetSkill({ targetId, cospanBin }) {
     `auto-applying controversial edits if the user only asked for a review.\n\n` +
     `## 2. CLI Fallback (only if \`cospan\` MCP server is unavailable)\n\n` +
     `Run unsandboxed in your workspace directory:\n` +
-    `\`\`\`bash\n${cmd} send --to ${targetId} [--readonly] --prompt "<task>"\n` +
+    `\`\`\`bash\n${cmd} send --to ${targetId} ` +
+    `${doc.noToolsNote ? '[--readonly|--no-tools]' : '[--readonly]'} --prompt "<task>"\n` +
     `${cmd} wait <job-id...> --timeout 10m\n\`\`\`\n` +
     extraSection
   );
