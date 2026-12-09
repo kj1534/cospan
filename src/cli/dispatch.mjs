@@ -431,6 +431,7 @@ function resolveExistingJobCwd(job, fallbackRoot, explicitCwd = null) {
 function resolveToolAccess(opts, prior) {
   if (opts.noTools) return { readonly: false, noTools: true };
   if (opts.readonly) return { readonly: true, noTools: false };
+  if (opts.writable) return { readonly: false, noTools: false };
   return { readonly: Boolean(prior.readonly), noTools: Boolean(prior.no_tools) };
 }
 

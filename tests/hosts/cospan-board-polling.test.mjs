@@ -124,19 +124,8 @@ function createFakeNode(tag) {
       if (child) child.parentNode = null;
       return child;
     },
-    replaceWith(next) {
-      if (!node.parentNode) return;
-      const idx = node.parentNode.children.indexOf(node);
-      if (idx !== -1) {
-        next.parentNode = node.parentNode;
-        node.parentNode.children[idx] = next;
-      }
-    },
     remove() {
-      if (!node.parentNode) return;
-      const idx = node.parentNode.children.indexOf(node);
-      if (idx !== -1) node.parentNode.children.splice(idx, 1);
-      node.parentNode = null;
+      node.parentNode?.removeChild(node);
     },
     querySelector(sel) {
       return collectMatches(node, sel)[0] || null;
@@ -206,12 +195,9 @@ async function withFakeBoardEnv(fn) {
     constructor(cb) {
       this.cb = cb;
       this.disconnected = false;
-      this.observed = [];
       observers.push(this);
     }
-    observe(target) {
-      this.observed.push(target);
-    }
+    observe() {}
     disconnect() {
       this.disconnected = true;
     }
@@ -219,18 +205,14 @@ async function withFakeBoardEnv(fn) {
       if (!this.disconnected) this.cb([{ isIntersecting }]);
     }
   };
-  globalThis.setTimeout = (cb, ms) => {
+  const addTimer = (cb, ms, interval) => {
     const id = nextTimerId++;
-    timeouts.set(id, { cb, ms });
+    timeouts.set(id, { cb, ms, interval });
     return id;
   };
-  globalThis.clearTimeout = (id) => timeouts.delete(id);
-  globalThis.setInterval = (cb, ms) => {
-    const id = nextTimerId++;
-    timeouts.set(id, { cb, ms, interval: true });
-    return id;
-  };
-  globalThis.clearInterval = (id) => timeouts.delete(id);
+  globalThis.setTimeout = (cb, ms) => addTimer(cb, ms, false);
+  globalThis.setInterval = (cb, ms) => addTimer(cb, ms, true);
+  globalThis.clearTimeout = globalThis.clearInterval = (id) => timeouts.delete(id);
 
   const uiDir = path.join(ROOT_DIR, 'web');
   const flowViewSrc = fs.readFileSync(path.join(uiDir, 'cospan-flow-view.js'), 'utf8');
@@ -560,8 +542,9 @@ test('Flow Page surfaces cancel errors, skips placeholder fetches, and deletes j
       },
       {
         id: 'solo-done-1',
-        target: 'claude',
-        model: 'claude-opus',
+        target: 'pi',
+        model: 'provider/model',
+        no_tools: true,
         status: 'done',
         started_at: '2026-01-01T00:00:02Z',
         finished_at: '2026-01-01T00:00:09Z',
@@ -625,8 +608,11 @@ test('Flow Page surfaces cancel errors, skips placeholder fetches, and deletes j
 
     // 3. Standalone finished job deletes via 2-step confirm button in expanded detail footer
     const jobCard = container.querySelector('.cospan-task-card[data-kind="job"]');
-    jobCard.querySelector('.cospan-task-summary').click();
+    const summary = jobCard.querySelector('.cospan-task-summary');
+    assert.match(summary.title, /read-only|只读/);
+    summary.click();
     await flushMicrotasks();
+    assert.match(jobCard.querySelector('.cospan-meta-chip').textContent, /read-only|只读/);
     const delBtn = container.querySelector('.cospan-delete-btn');
     assert.equal(delBtn.hidden, false);
     delBtn.click(); // arm confirm

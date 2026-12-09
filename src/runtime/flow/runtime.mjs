@@ -31,6 +31,10 @@ const STEP_FAILURE_PREVIEW_BYTES = 600;
 const ERROR_PREVIEW_CHARS = 120;
 const flowContextStorage = new AsyncLocalStorage();
 
+export function isAgentPreset(candidate) {
+  return typeof candidate === 'function' && candidate.isCospanAgent === true;
+}
+
 export function requireNonEmptyPrompt(value, label = 'Flow prompt') {
   if (typeof value !== 'string' || !value.trim()) {
     throw new Error(`${label} must be a non-empty string.`);
@@ -245,18 +249,17 @@ function resolveTurnCwd(ctx, preset, callOpts) {
   return path.resolve(ctx.cwd || process.cwd(), rawCwd);
 }
 
-function resolveTurnAccess(opts = {}, defaults = {}) {
+export function resolveTurnAccess(opts, defaults = {}) {
+  if (opts.noTools !== undefined && typeof opts.noTools !== 'boolean') {
+    throw new Error('Agent turn `noTools` must be a boolean.');
+  }
   if (opts.noTools && opts.readonly) {
     throw new Error('Agent turn cannot combine `noTools` and `readonly`.');
   }
   if (opts.noTools === true) return { noTools: true, readonly: false };
   if (opts.readonly === true) return { noTools: false, readonly: true };
-  if (opts.noTools === false) {
-    const readonly = opts.readonly === false ? false : Boolean(defaults.readonly);
-    return { noTools: false, readonly };
-  }
-  if (opts.readonly === false) {
-    return { noTools: Boolean(defaults.noTools), readonly: false };
+  if (opts.noTools === false || opts.readonly === false) {
+    return { noTools: false, readonly: false };
   }
   return { noTools: Boolean(defaults.noTools), readonly: Boolean(defaults.readonly) };
 }
@@ -329,11 +332,6 @@ function isReadOnlyAccess(resolved) {
   return Boolean(resolved.readonly || resolved.noTools);
 }
 
-// Explicit access flags switch modes; otherwise the resolved turn access is inherited.
-function resolveContinueAccess(nextOpts, resolved) {
-  return resolveTurnAccess(nextOpts, resolved);
-}
-
 function buildTurnResultObject({
   preset,
   callOpts,
@@ -373,7 +371,7 @@ function buildTurnResultObject({
       if (!result.sessionId) {
         throw new Error(`Step ${result.jobId} (${result.target}) has no resumable session ID.`);
       }
-      const access = resolveContinueAccess(nextOpts, resolved);
+      const access = resolveTurnAccess(nextOpts, resolved);
       assertNoToolsSupported(getDriver(preset.target), access.noTools);
       return runAgentTurn(preset, nextPrompt, {
         ...nextOpts,

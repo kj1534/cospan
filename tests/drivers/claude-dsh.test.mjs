@@ -7,121 +7,98 @@ import { checkTargetCliContract } from '../../src/runtime/drivers/contract-check
 import { claudeDriver, resolveClaudeModelAndEffort } from '../../src/runtime/drivers/claude.mjs';
 import { dshDriver, resolveDshModelAndEffort } from '../../src/runtime/drivers/dsh.mjs';
 import { extractDshAgentDefaultModelFromText } from '../../src/runtime/drivers/dsh-protocol.mjs';
-import { listActiveTargetIds } from '../../src/runtime/drivers/index.mjs';
+import {
+  assertNoToolsSupported,
+  getDriver,
+  listActiveTargetIds,
+} from '../../src/runtime/drivers/index.mjs';
 import { FAKE_FILES } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
 
 const { agy: FAKE_AGY, codex: FAKE_CODEX, claude: FAKE_CLAUDE, dsh: FAKE_DSH } = FAKE_FILES;
 
-test('active target registry exposes full 6-harness set', () => {
-  assert.deepEqual(listActiveTargetIds(), [
-    'agy',
-    'codebuddy',
-    'codex',
-    'claude',
-    'dsh',
-    'grok',
-    'pi',
-  ]);
+test('active target registry exposes all supported harnesses', () => {
+  const targets = ['agy', 'codebuddy', 'codex', 'claude', 'dsh', 'grok', 'pi'];
+  assert.deepEqual(listActiveTargetIds(), targets);
+  for (const target of ['agy', 'codex', 'dsh', 'grok']) {
+    assert.throws(() => assertNoToolsSupported(getDriver(target), true), {
+      message:
+        `\`--no-tools\` is not supported for target "${target}" ` +
+        '(supported: codebuddy, claude, pi)',
+    });
+  }
 });
 
-test('claude model/effort resolution and 4-quadrant permission/readonly flags', () => {
+test('claude model/effort resolution and permission and tool-access flags', () => {
   const emptyCfg = { defaults: {}, mappings: {} };
-  assert.deepEqual(resolveClaudeModelAndEffort({ kind: 'send', config: emptyCfg }), {
-    model: 'sonnet',
-    effort: 'high',
-  });
-  assert.deepEqual(resolveClaudeModelAndEffort({ kind: 'ask', config: emptyCfg }), {
-    model: 'sonnet',
-    effort: 'low',
-  });
-  assert.deepEqual(
-    resolveClaudeModelAndEffort({ kind: 'send', model: 'opus', effort: 'max', config: emptyCfg }),
-    {
-      model: 'opus',
-      effort: 'max',
+  for (const [options, model, effort] of [
+    [{ kind: 'send' }, 'sonnet', 'high'],
+    [{ kind: 'ask' }, 'sonnet', 'low'],
+    [{ kind: 'send', model: 'opus', effort: 'max' }, 'opus', 'max'],
+    [{ kind: 'send', model: 'opus5.5' }, 'opus', 'high'],
+    [{ kind: 'send', model: 'inherit', effort: 'inherit' }, null, null],
+  ]) {
+    assert.deepEqual(resolveClaudeModelAndEffort({ ...options, config: emptyCfg }), {
+      model,
+      effort,
+    });
+  }
+
+  for (const kind of ['ask', 'send']) {
+    for (const permissions of ['restricted', 'unrestricted']) {
+      for (const access of ['writable', 'readonly', 'no-tools']) {
+        const noTools = access === 'no-tools';
+        const readonly = access === 'readonly';
+        const ask = kind === 'ask';
+        const restricted = permissions === 'restricted';
+        const protectedMode = ask || readonly || noTools;
+        const { args, stdinText } = claudeDriver.buildInvocation({
+          kind,
+          prompt: 'Review auth',
+          permissions,
+          readonly,
+          noTools,
+          conversationId: 'sess-123',
+        });
+        const flagValue = (flag) =>
+          args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined;
+        assert.equal(stdinText, 'Review auth');
+        assert.equal(flagValue('--output-format'), ask ? 'json' : 'stream-json');
+        assert.equal(args.includes('--no-session-persistence'), ask);
+        assert.equal(args.includes('--verbose'), !ask);
+        assert.equal(flagValue('--resume'), ask ? undefined : 'sess-123');
+        assert.equal(args.includes('--dangerously-skip-permissions'), !restricted);
+        assert.equal(args.includes('--restricted'), restricted && protectedMode);
+        assert.equal(flagValue('--permission-prompts'), restricted ? 'none' : undefined);
+        assert.equal(
+          flagValue('--permission-mode'),
+          restricted ? (protectedMode ? 'plan' : 'acceptEdits') : undefined
+        );
+        assert.equal(
+          flagValue('--disallowed-tools'),
+          !restricted && !noTools && protectedMode ? 'Edit,Write,NotebookEdit' : undefined
+        );
+        assert.equal(flagValue('--tools'), noTools ? '' : undefined);
+        assert.equal(args.includes('--strict-mcp-config'), noTools);
+      }
     }
-  );
-  assert.deepEqual(
-    resolveClaudeModelAndEffort({ kind: 'send', model: 'opus5.5', config: emptyCfg }),
-    {
-      model: 'opus',
-      effort: 'high',
+  }
+});
+
+test('CodeBuddy disables tools while keeping its permission mode', () => {
+  for (const kind of ['ask', 'send']) {
+    for (const permissions of ['restricted', 'unrestricted']) {
+      const { args } = getDriver('codebuddy').buildInvocation({ kind, permissions, noTools: true });
+      const tools = args.indexOf('--tools');
+      assert.ok(tools >= 0);
+      assert.equal(args[tools + 1], '');
+      assert.ok(args.includes('--strict-mcp-config'));
+      assert.ok(!args.includes('--disallowedTools'));
+      const restricted = permissions === 'restricted';
+      assert.equal(args.includes('--dangerously-skip-permissions'), !restricted);
+      if (restricted) assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk');
     }
-  );
-  assert.deepEqual(
-    resolveClaudeModelAndEffort({
-      kind: 'send',
-      model: 'inherit',
-      effort: 'inherit',
-      config: emptyCfg,
-    }),
-    {
-      model: null,
-      effort: null,
-    }
-  );
-
-  // 1. unrestricted + writable
-  const rwUnres = claudeDriver.buildInvocation({
-    kind: 'send',
-    prompt: 'fix auth',
-    model: 'sonnet',
-    effort: 'high',
-    workspace: '/repo',
-    readonly: false,
-  });
-  assert.ok(rwUnres.args.includes('--output-format'));
-  assert.equal(rwUnres.args[rwUnres.args.indexOf('--output-format') + 1], 'stream-json');
-  assert.ok(rwUnres.args.includes('--verbose'));
-  assert.ok(rwUnres.args.includes('--dangerously-skip-permissions'));
-  assert.ok(!rwUnres.args.includes('--disallowed-tools'));
-  assert.equal(rwUnres.stdinText, 'fix auth');
-
-  // 2. unrestricted + readonly
-  const roUnres = claudeDriver.buildInvocation({
-    kind: 'send',
-    prompt: 'review auth',
-    model: 'sonnet',
-    effort: 'high',
-    workspace: '/repo',
-    readonly: true,
-    conversationId: 'sess-123',
-  });
-  assert.ok(roUnres.args.includes('--dangerously-skip-permissions'));
-  assert.equal(
-    roUnres.args[roUnres.args.indexOf('--disallowed-tools') + 1],
-    'Edit,Write,NotebookEdit'
-  );
-  assert.equal(roUnres.args[roUnres.args.indexOf('--resume') + 1], 'sess-123');
-
-  // 3. restricted + writable
-  const rwRes = claudeDriver.buildInvocation({
-    kind: 'send',
-    prompt: 'apply edit safely',
-    model: 'sonnet',
-    effort: 'medium',
-    workspace: '/repo',
-    readonly: false,
-    permissions: 'restricted',
-  });
-  assert.ok(!rwRes.args.includes('--dangerously-skip-permissions'));
-  assert.equal(rwRes.args[rwRes.args.indexOf('--permission-mode') + 1], 'acceptEdits');
-  assert.equal(rwRes.args[rwRes.args.indexOf('--permission-prompts') + 1], 'none');
-
-  // 4. restricted + readonly / ask
-  const askRes = claudeDriver.buildInvocation({
-    kind: 'ask',
-    prompt: 'ping',
-    model: 'sonnet',
-    effort: 'low',
-    workspace: '/repo',
-    permissions: 'restricted',
-  });
-  assert.ok(askRes.args.includes('--restricted'));
-  assert.ok(askRes.args.includes('--no-session-persistence'));
-  assert.equal(askRes.args[askRes.args.indexOf('--permission-mode') + 1], 'plan');
-  assert.equal(askRes.args[askRes.args.indexOf('--output-format') + 1], 'json');
+  }
 });
 
 test('claude stream session projects tool_use, touched_files, tool_result, and result', () => {

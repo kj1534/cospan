@@ -2947,7 +2947,7 @@ ol.cospan-md-list {
           emptySessionSub: '同工作区其他会话仍有委派记录。',
           emptyWorkspaceTitle: '当前工作区暂无委派任务',
           emptyWorkspaceSub:
-            '通过 cospan 向 agy / codex / claude / dsh / grok 派发任务或运行 flow 工作流时，会实时显示在这里。',
+            '通过 cospan 向 agy / codex / claude / dsh / grok / pi 派发任务或运行 flow 工作流时，会实时显示在这里。',
           waitingSessionTitle: '等待打开会话',
           showWorkspaceBtn: (n) => `查看工作区全部 (${n})`,
           kindLabels: { all: '全部', flow: 'Flow', job: '任务' },
@@ -3021,7 +3021,7 @@ ol.cospan-md-list {
           emptySessionSub: 'Tasks delegated from other sessions exist in this workspace.',
           emptyWorkspaceTitle: 'No delegated tasks yet',
           emptyWorkspaceSub:
-            'Tasks dispatched via cospan to agy, codex, claude, dsh, grok, or flow workflows appear here.',
+            'Cospan jobs for agy, codex, claude, dsh, grok, and pi appear here alongside flows.',
           waitingSessionTitle: 'Waiting for active session',
           showWorkspaceBtn: (n) => `Show workspace (${n})`,
           kindLabels: { all: 'All', flow: 'Flows', job: 'Jobs' },
@@ -3264,6 +3264,9 @@ ol.cospan-md-list {
           '<rect x="12" y="13" width="3" height="1"/><rect x="4" y="14" width="2" height="1"/>' +
           '<rect x="8" y="14" width="6" height="1"/><rect x="3" y="15" width="2" height="1"/>' +
           '<rect x="8" y="15" width="4" height="1"/><rect x="3" y="16" width="1" height="1"/></g></svg>',
+        pi:
+          '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
+          '<path fill="#8B5CF6" d="M3 4h10v2H3zM5 6h2v6H5zM9 6h2v4h2v2H9z"/></svg>',
         flow:
           '<svg width="16" height="16" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true">' +
           '<g fill="#3B35B5"><rect x="3" y="1" width="14" height="1"/><rect x="2" y="2" width="16" height="1"/>' +
@@ -3696,7 +3699,7 @@ ol.cospan-md-list {
         }
         if (job.caller_match) parts.push(tr.thisSession);
         if (job.worktree_name) parts.push(`wt:${job.worktree_name}`);
-        if (job.readonly) parts.push(tr.readOnly);
+        if (job.readonly || job.no_tools) parts.push(tr.readOnly);
         parts.push(job.id);
         return parts.join('\n');
       }
@@ -4358,12 +4361,13 @@ ol.cospan-md-list {
 
         function updateDetailChips(detailRec, job) {
           const tr = t();
-          const sig = JSON.stringify([job.readonly, job.worktree_name, state.lang]);
+          const readOnly = Boolean(job.readonly || job.no_tools);
+          const sig = JSON.stringify([readOnly, job.worktree_name, state.lang]);
           if (detailRec.chipsSig === sig) return;
           detailRec.chipsSig = sig;
           detailRec.chips.textContent = '';
           // The model is already on the row above; the strip only adds what the row cannot show.
-          if (job.readonly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
+          if (readOnly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
           if (job.worktree_name) {
             const wt = el('span', 'cospan-meta-chip is-worktree cospan-mono');
             wt.title = job.workspace_root || job.worktree_name;
@@ -5641,7 +5645,7 @@ ol.cospan-md-list {
             if (capGridSig !== nextCapGridSig) {
               capGridSig = nextCapGridSig;
               capGrid.textContent = '';
-              const caps = ['agy', 'codex', 'claude', 'dsh', 'grok', 'flow'];
+              const caps = ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi', 'flow'];
               for (const id of caps) {
                 const cmd = `/cospan-${id}`;
                 const copyKey = `cap:${id}`;
@@ -6148,7 +6152,7 @@ ol.cospan-md-list {
             className: 'cospan-dsh-header-btn cospan-mono',
             onClick,
             title:
-              'Cospan · Cross-harness delegation & workflows (agy, codex, claude, dsh, grok, flow)',
+              'Cospan · Cross-harness delegation (agy, codex, claude, dsh, grok, pi) & workflows',
           },
           h(CospanEmblem, { size: 15 }),
           h('span', null, 'cospan')
@@ -6339,7 +6343,7 @@ ol.cospan-md-list {
                 order: 26,
                 title: () => 'cospan',
                 description: () =>
-                  'Cross-harness delegation & workflows · agy, codex, claude, dsh, grok & flow',
+                  'Cross-harness delegation & workflows · agy, codex, claude, dsh, grok, pi & flow',
                 icon: CospanEmblem,
               },
             ],

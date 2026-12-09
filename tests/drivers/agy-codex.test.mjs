@@ -7,71 +7,26 @@ import { BUILTIN_CONFIG } from '../../src/runtime/targets/config.mjs';
 
 test('agy model resolution: gemini-4-hydrogen-medium default, mappings, and overrides', () => {
   const emptyCfg = { defaults: {}, mappings: {} };
-  assert.equal(resolveAgyModel({ kind: 'send', config: emptyCfg }), 'gemini-4-hydrogen-medium');
-  assert.equal(resolveAgyModel({ kind: 'ask', config: emptyCfg }), 'gemini-4-hydrogen-medium');
-  assert.equal(
-    resolveAgyModel({ kind: 'send', effort: 'high', config: emptyCfg }),
-    'gemini-4-hydrogen-high'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'gemini-3.8-flash', config: emptyCfg }),
-    'gemini-3.8-flash-medium'
-  );
-  // flash/argon retired upstream: no longer aliased, passed through verbatim even with --effort
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'flash', effort: 'low', config: emptyCfg }),
-    'flash'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'carbon', config: emptyCfg }),
-    'gemini-4-carbon-medium'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'argon', effort: 'low', config: emptyCfg }),
-    'argon'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'hydrogen', config: BUILTIN_CONFIG }),
-    'gemini-4-hydrogen-medium'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'opus', config: BUILTIN_CONFIG }),
-    'claude-opus-5-5-medium'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'sonnet', config: BUILTIN_CONFIG }),
-    'claude-sonnet-5-5-medium'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'hydrogen', effort: 'xhigh', config: BUILTIN_CONFIG }),
-    'gemini-4-hydrogen-xhigh'
-  );
-  assert.equal(
-    resolveAgyModel({
-      kind: 'send',
-      model: 'gemini-4-hydrogen',
-      effort: 'xhigh',
-      config: emptyCfg,
-    }),
-    'gemini-4-hydrogen-xhigh'
-  );
-  assert.equal(
-    resolveAgyModel({
-      kind: 'send',
-      model: 'gemini-4-hydrogen-xhigh',
-      effort: 'medium',
-      config: emptyCfg,
-    }),
-    'gemini-4-hydrogen-medium'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'carbon', effort: 'xhigh', config: BUILTIN_CONFIG }),
-    'gemini-4-carbon-high'
-  );
-  assert.equal(
-    resolveAgyModel({ kind: 'send', model: 'gpt-oss-120b-medium', config: emptyCfg }),
-    'gpt-oss-120b-medium'
-  );
+  for (const [options, expected] of [
+    [{}, 'gemini-4-hydrogen-medium'],
+    [{ kind: 'ask' }, 'gemini-4-hydrogen-medium'],
+    [{ effort: 'high' }, 'gemini-4-hydrogen-high'],
+    [{ model: 'gemini-3.8-flash' }, 'gemini-3.8-flash-medium'],
+    // Retired aliases still pass through verbatim.
+    [{ model: 'flash', effort: 'low' }, 'flash'],
+    [{ model: 'argon', effort: 'low' }, 'argon'],
+    [{ model: 'carbon' }, 'gemini-4-carbon-medium'],
+    [{ model: 'hydrogen', config: BUILTIN_CONFIG }, 'gemini-4-hydrogen-medium'],
+    [{ model: 'opus', config: BUILTIN_CONFIG }, 'claude-opus-5-5-medium'],
+    [{ model: 'sonnet', config: BUILTIN_CONFIG }, 'claude-sonnet-5-5-medium'],
+    [{ model: 'hydrogen', effort: 'xhigh', config: BUILTIN_CONFIG }, 'gemini-4-hydrogen-xhigh'],
+    [{ model: 'gemini-4-hydrogen', effort: 'xhigh' }, 'gemini-4-hydrogen-xhigh'],
+    [{ model: 'gemini-4-hydrogen-xhigh', effort: 'medium' }, 'gemini-4-hydrogen-medium'],
+    [{ model: 'carbon', effort: 'xhigh', config: BUILTIN_CONFIG }, 'gemini-4-carbon-high'],
+    [{ model: 'gpt-oss-120b-medium' }, 'gpt-oss-120b-medium'],
+  ]) {
+    assert.equal(resolveAgyModel({ kind: 'send', config: emptyCfg, ...options }), expected);
+  }
 
   const customCfg = {
     defaults: { agy: { model: 'gemini-4-carbon-medium', effort: 'medium' } },

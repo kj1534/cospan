@@ -25,112 +25,25 @@ import {
   renderCodexHostTargetSkill,
   renderGrokSearchReference,
 } from './templates.mjs';
-import { readTextRetry, replaceFile } from '../../runtime/jobs/state-lock.mjs';
+import { replaceFile } from '../../runtime/jobs/state-lock.mjs';
 import { syncDshClient } from './dsh-client-sync.mjs';
 
 export { COSPAN_BIN_PATH, PACKAGE_ROOT } from '../../runtime/targets/package-bin.mjs';
-
-/** Sidecar directories retired from the Antigravity bundle; pruned on install. */
-export const LEGACY_AGY_SIDECARS = [];
-
-const TRANSIENT_FS_ERRORS = new Set(['EPERM', 'EBUSY', 'EACCES']);
-const pauseBriefly = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
 
 function writeCleanDirFile(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content);
 }
 
-function rmFileRetry(filePath, io = fs) {
-  const rm = io.rmSync || fs.rmSync;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      rm(filePath, { force: true });
-      return;
-    } catch (err) {
-      if (!TRANSIENT_FS_ERRORS.has(err?.code) || attempt === 4) return;
-      pauseBriefly();
-    }
-  }
-}
-
-function assertSafeRealDirectory(dirPath) {
-  let stat;
+function writeJsonFileAtomic(filePath, payload) {
+  const tmpPath = `${filePath}.${randomUUID()}.tmp`;
   try {
-    stat = fs.lstatSync(dirPath);
-  } catch (err) {
-    if (err.code === 'ENOENT') return;
-    throw err;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2) + '\n');
+    replaceFile(tmpPath, filePath);
+  } catch (error) {
+    fs.rmSync(tmpPath, { force: true });
+    throw error;
   }
-  if (stat.isSymbolicLink()) {
-    throw new Error(`refusing to write sidecar through symlink: ${dirPath}`);
-  }
-  if (!stat.isDirectory()) {
-    throw new Error(`refusing to write sidecar into non-directory: ${dirPath}`);
-  }
-}
-
-/**
- * Write a JSON object manifest to a same-directory temp file, verify the
- * written bytes parse as a JSON object, and atomically swap it into place so
- * readers never observe a missing or truncated manifest.
- */
-export function writeJsonFileAtomic(filePath, payload, ops = null) {
-  const io = ops || fs;
-  const dir = path.dirname(filePath);
-  (io.mkdirSync || fs.mkdirSync)(dir, { recursive: true });
-  const content = JSON.stringify(payload, null, 2);
-  if (typeof content !== 'string') {
-    throw new Error(`cannot serialize JSON manifest for ${filePath}`);
-  }
-  const tmpPath = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`);
-  try {
-    (io.writeFileSync || fs.writeFileSync)(tmpPath, `${content}\n`, 'utf8');
-    const raw = ops?.readFileSync ? ops.readFileSync(tmpPath, 'utf8') : readTextRetry(tmpPath);
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error(`validated manifest for ${filePath} is not a JSON object`);
-    }
-    if (ops?.renameSync) {
-      ops.renameSync(tmpPath, filePath);
-    } else {
-      replaceFile(tmpPath, filePath);
-    }
-  } catch (err) {
-    rmFileRetry(tmpPath, io);
-    throw new Error(`failed to atomically write ${filePath}: ${err.message}`, { cause: err });
-  }
-}
-
-function isSafeLegacySidecarId(id) {
-  return (
-    typeof id === 'string' &&
-    id.length > 0 &&
-    id === path.basename(id) &&
-    id !== '.' &&
-    id !== '..' &&
-    id.toLowerCase() !== 'cospan_board'
-  );
-}
-
-/**
- * Best-effort cleanup of explicitly retired Antigravity sidecar directories.
- * Never enumerates or deletes unknown sibling directories and never follows symlinks.
- */
-export function pruneLegacyAgySidecars(sidecarsRoot, legacyIds = LEGACY_AGY_SIDECARS) {
-  try {
-    const rootStat = fs.lstatSync(sidecarsRoot);
-    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return;
-    for (const legacyId of legacyIds || []) {
-      if (!isSafeLegacySidecarId(legacyId)) continue;
-      const target = path.join(sidecarsRoot, legacyId);
-      try {
-        const entryStat = fs.lstatSync(target);
-        if (entryStat.isSymbolicLink()) continue;
-        fs.rmSync(target, { recursive: entryStat.isDirectory(), force: true });
-      } catch {}
-    }
-  } catch {}
 }
 
 function writeTargetReferences(skillDir, targetId, hostMode, cospanBin, platform) {
@@ -159,10 +72,6 @@ export function installForAgyHost({
     path.join(os.homedir(), '.gemini', 'config', 'plugins'),
 }) {
   const pluginDir = path.join(pluginsRoot, 'cospan');
-  const sidecarsRoot = path.join(pluginDir, 'sidecars');
-  const sidecarDir = path.join(sidecarsRoot, 'cospan_board');
-  assertSafeRealDirectory(sidecarsRoot);
-  assertSafeRealDirectory(sidecarDir);
   const skillsRoot = path.join(pluginDir, 'skills');
   fs.rmSync(skillsRoot, { recursive: true, force: true });
   fs.mkdirSync(skillsRoot, { recursive: true });
@@ -189,9 +98,10 @@ export function installForAgyHost({
     renderAgyHostJobsSkill({ cospanBin, platform })
   );
 
+  const sidecarDir = path.join(pluginDir, 'sidecars', 'cospan_board');
+  fs.mkdirSync(sidecarDir, { recursive: true });
   const sidecarPath = path.join(sidecarDir, 'sidecar.json');
   writeJsonFileAtomic(sidecarPath, renderAgySidecarManifest());
-  pruneLegacyAgySidecars(sidecarsRoot);
 
   const srcIconSvg = path.join(PACKAGE_ROOT, 'assets', 'icon.svg');
   const hasIconSvg = fs.existsSync(srcIconSvg);

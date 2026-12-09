@@ -43,15 +43,11 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
 
     // 2. Launch a finished job with Antigravity caller session attribution
     const sendDone = runCospanInHome(
-      ['send', '--to', 'pi', '--no-tools', '--json', '--prompt', 'Audit sidebar module'],
+      ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'Audit sidebar module'],
       {
         cwd: repo,
         home,
-        env: {
-          PI_BIN: FAKE_FILES.pi,
-          COSPAN_CALLER_HOST: 'agy',
-          ANTIGRAVITY_CONVERSATION_ID: 'conv-alpha',
-        },
+        env: { COSPAN_CALLER_HOST: 'agy', ANTIGRAVITY_CONVERSATION_ID: 'conv-alpha' },
       }
     );
     assert.equal(sendDone.code, 0, sendDone.stderr);
@@ -90,8 +86,6 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
     assert.equal(matchedJob.caller_host, 'agy');
     assert.equal(matchedJob.caller_session_id, 'conv-alpha');
     assert.equal(matchedJob.caller_match, true);
-    assert.equal(matchedJob.no_tools, true);
-    assert.equal(matchedJob.readonly, true);
     assert.match(matchedJob.prompt_preview, /Audit sidebar module/);
     assert.equal(matchedJob.has_result, true);
 
@@ -99,16 +93,12 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
     assert.equal(legacyJob.caller_host, null);
     assert.equal(legacyJob.caller_session_id, null);
     assert.equal(legacyJob.caller_match, false);
-    assert.equal(legacyJob.no_tools, false);
-    assert.equal(legacyJob.readonly, true);
 
     // Detail view + missing job safety
     const detail = readBoardJobDetail(repo, doneId);
     assert.equal(detail.ok, true);
     assert.match(detail.result_text, /Audit sidebar module/);
     assert.equal(detail.diagnostics.job_id, doneId);
-    assert.equal(detail.diagnostics.no_tools, true);
-    assert.equal(detail.diagnostics.readonly, true);
     assert.equal(readBoardJobDetail(repo, 'missing-job').ok, false);
 
     // Flow jobs carry a bounded graph: the plan scanned from flow_file plus trace steps.
@@ -150,6 +140,22 @@ test('sidebar-state queries board, caller attribution, legacy jobs, and safe can
     const idempotentCancel = await cancelBoardJob(repo, hangId);
     assert.equal(idempotentCancel.ok, true);
     assert.equal(idempotentCancel.status, 'canceled');
+  });
+});
+
+test('sidebar preserves no-tools separately from readonly', async () => {
+  await withTempWorkspace(async ({ repo }) => {
+    const id = 'pi-prompt-only';
+    updateState((state) => {
+      state.jobs.push({ id, target: 'pi', cwd: repo, status: 'done', no_tools: true });
+    }, repo);
+    const [job] = listWorkspaceBoard(repo).jobs;
+    const detail = readBoardJobDetail(repo, id);
+    assert.equal(detail.ok, true);
+    for (const record of [job, detail.diagnostics]) {
+      assert.equal(record.readonly, false);
+      assert.equal(record.no_tools, true);
+    }
   });
 });
 

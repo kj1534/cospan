@@ -61,33 +61,18 @@ function hasValidFlowLaunchId(stdout) {
   }
 }
 
-const FLOW_BOOLEAN_OPTIONS = ['list', 'markdown', 'restricted'];
-const FLOW_STRING_OPTIONS = ['trace', 'flow', 'prompt', 'timeout'];
-const FLOW_UNSUPPORTED_OPTIONS = ['no_tools', 'account', 'readonly'];
-
-function validateFlowToolArguments(args) {
-  for (const key of FLOW_UNSUPPORTED_OPTIONS) {
-    if (args[key] !== undefined) {
-      return `\`${key}\` is not supported by \`cospan_flow\`; configure access per \`agent()\``;
-    }
-  }
-  for (const key of FLOW_BOOLEAN_OPTIONS) {
-    if (args[key] !== undefined && typeof args[key] !== 'boolean') {
-      return `\`${key}\` must be a boolean`;
-    }
-  }
-  for (const key of FLOW_STRING_OPTIONS) {
-    if (args[key] !== undefined && typeof args[key] !== 'string') {
-      return `\`${key}\` must be a string`;
-    }
-  }
-  return null;
-}
-
 export async function runFlowMcpTool(runCliAsync, formatTextOutcome, cospanBin, args, cwd, env) {
-  const argError = validateFlowToolArguments(args || {});
-  if (argError) {
-    return { isError: true, content: [{ type: 'text', text: `cospan_flow: ${argError}` }] };
+  const agentOption = ['no_tools', 'readonly', 'account'].find((key) => args[key] !== undefined);
+  if (agentOption) {
+    return {
+      isError: true,
+      content: [
+        {
+          type: 'text',
+          text: `cospan_flow: \`${agentOption}\` must be configured per \`agent()\``,
+        },
+      ],
+    };
   }
   if (args.list) {
     const res = await runCliAsync(cospanBin, ['flow', 'list', '--json'], { cwd, env });

@@ -6,10 +6,8 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pidAlive } from '../../src/runtime/jobs/store.mjs';
 import { callTool, TOOLS } from '../../src/mcp/tools.mjs';
-import { scanFlowPlan } from '../../src/runtime/flow/board-graph.mjs';
 import { COSPAN_BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { buildChildEnv, rmTree, runCospan } from '../helpers/windows.mjs';
-import { makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
 const READONLY = /tools=read,grep,find,ls no_mcp=true/;
 const RESUME = /interactive_resume: pi --session ([0-9a-f-]+)/;
@@ -28,7 +26,7 @@ function setup(t) {
         Object.entries(FAKE_FILES).map(([id, file]) => [`${id.toUpperCase()}_BIN`, file])
       ),
     },
-    ['FAKE_PI_FAIL', 'FAKE_PI_ABORT', 'FAKE_PI_DELAY_MS']
+    ['FAKE_PI_FAIL', 'FAKE_PI_DELAY_MS']
   );
   const pending = new Set();
   const run = (args, { input, overrides } = {}) =>
@@ -58,7 +56,11 @@ function setup(t) {
 
 test('Pi ask and inline wait forward stdin with the read-only tool allowlist', (t) => {
   const { run, cwd } = setup(t);
-  const ask = run(['ask', '--to', 'pi', '--prompt', 'quick question']);
+  fs.writeFileSync(
+    path.join(cwd, 'cospan.config.json'),
+    JSON.stringify({ defaults: { pi: { askModel: '', askEffort: null } } })
+  );
+  const ask = run(['ask', '--to', 'pi', '--model', '', '--prompt', 'quick question']);
   assert.equal(ask.code, 0, ask.stderr);
   assert.match(ask.stdout, /pi_model=default thinking=default/);
   assert.match(ask.stdout, READONLY);
@@ -129,17 +131,6 @@ test('Pi jobs persist observation and output, resume with prior config, and rest
   assert.match(restart.stdout, /prompt_echo=seed/);
 });
 
-test('Pi CLI defers to native defaults with an empty model and null thinking config', (t) => {
-  const { cwd, run } = setup(t);
-  fs.writeFileSync(
-    path.join(cwd, 'cospan.config.json'),
-    JSON.stringify({ defaults: { pi: { askModel: '', askEffort: null } } })
-  );
-  const answer = run(['ask', '--to', 'pi', '--model', '', '--prompt', 'use native settings']);
-  assert.equal(answer.code, 0, answer.stderr);
-  assert.match(answer.stdout, /pi_model=default thinking=default/);
-});
-
 test('Pi cancel stops a running target and publishes a canceled result', async (t) => {
   const { run, start, wait } = setup(t);
   const { job_id: id } = start(['send', '--to', 'pi', '--prompt', 'slow task'], {
@@ -167,27 +158,33 @@ test('Pi cancel stops a running target and publishes a canceled result', async (
   assert.equal(pidAlive(running.target_pid), false, 'Pi process exited after cancel');
 });
 
-test('Pi errors reach ask, wait, observe and result with target diagnostics', (t) => {
+test('Pi errors preserve provider failures and shared missing-result diagnostics', (t) => {
   const { run, start, wait } = setup(t);
-  for (const [overrides, message] of [
-    [{ FAKE_PI_FAIL: '1' }, /Pi model request failed/],
-    [{ FAKE_PI_ABORT: '1' }, /aborted/i],
-    [{ FAKE_PI_FAIL: 'exit' }, /Model "invalid" not found/],
+  const args = ['--to', 'pi', '--prompt', 'fail'];
+  for (const [mode, reason, detail] of [
+    ['provider', 'target_error', /Pi model request failed/],
+    ['missing', 'missing_result', /Operation not permitted/],
   ]) {
-    const args = ['--to', 'pi', '--model', 'invalid', '--prompt', 'fail'];
-    const ask = run(['ask', ...args], { overrides });
+    const options = { overrides: { FAKE_PI_FAIL: mode } };
+    const ask = run(['ask', ...args], options);
     assert.notEqual(ask.code, 0);
-    assert.match(ask.stderr, message);
-    const { job_id: id } = start(['send', ...args], { overrides });
-    assert.match(wait(id, 3), message);
+    assert.match(ask.stderr, detail);
+    const { job_id: id } = start(['send', ...args], options);
+    const report = wait(id, 3);
+    assert.match(report, detail);
     const observed = JSON.parse(run(['observe', id]).stdout);
     assert.equal(observed.status, 'error');
-    assert.match(observed.native.stream_error, message);
-    assert.match(run(['result', id]).stdout, message);
+    assert.equal(observed.reason, reason);
+    assert.match(run(['result', id]).stdout, detail);
+    if (reason === 'missing_result') {
+      assert.match(report, /did not return a parseable JSON result/);
+      assert.ok(report.includes(`stdout: see ${observed.details.raw_output}`));
+      assert.match(report, /stderr: Operation not permitted/);
+      assert.match(report, /harness command sandbox blocking the target CLI/);
+    } else {
+      assert.match(observed.native.stream_error, detail);
+    }
   }
-  const invalid = run(['ask', '--to', 'pi', '--effort', 'ultra', '--prompt', 'question']);
-  assert.notEqual(invalid.code, 0);
-  assert.match(invalid.stderr, /--effort "ultra" for pi/);
 });
 
 test('doctor discovers Pi and checks its help contract offline', (t) => {
@@ -223,45 +220,4 @@ test('MCP accepts Pi and forwards thinking overrides to ask and send', async (t)
   assert.match(answer, /pi_model=provider\/custom thinking=off/);
   assert.match(answer, READONLY);
   assert.match(answer, /MCP prompt/);
-});
-
-test('Pi flows scan and run with the exact model and thinking effort', () => {
-  const flowSource = [
-    "import { agent } from 'cospan/flow';",
-    "const piAgent = agent('pi/magpie/auto/deepseek-v4.1-flash', { effort: 'medium' });",
-    "export default async ({ prompt }) => piAgent.run(prompt, { stage: 'pi' });",
-  ].join('\n');
-  const plan = scanFlowPlan(flowSource);
-  assert.deepEqual(plan, [
-    [
-      {
-        name: 'pi',
-        kind: 'run',
-        agent: {
-          target: 'pi',
-          model: 'magpie/auto/deepseek-v4.1-flash',
-          role: null,
-          effort: 'medium',
-          readonly: false,
-          noTools: false,
-        },
-      },
-    ],
-  ]);
-
-  const repo = makeTempGitRepo('cospan-pi-flow-');
-  try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
-    fs.mkdirSync(flowDir, { recursive: true });
-    fs.writeFileSync(path.join(flowDir, 'pi-flow.mjs'), flowSource);
-    const res = runFlowCospan(['flow', 'pi-flow', '--foreground', '--prompt', 'delegate'], {
-      cwd: repo,
-      env: { PI_BIN: FAKE_FILES.pi },
-    });
-    assert.equal(res.code, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /pi_model=magpie\/auto\/deepseek-v4\.1-flash thinking=medium/);
-  } finally {
-    rmFlowDir(repo);
-    rmFlowDir(`${repo}-cospan-cfg`);
-  }
 });

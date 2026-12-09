@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { FAKE_FILES } from '../helpers/paths.mjs';
 import { fileURLToPath } from 'node:url';
+import { scanFlowPlan } from '../../src/runtime/flow/board-graph.mjs';
 import { resolveAgyModel } from '../../src/runtime/drivers/agy.mjs';
 import * as flowExports from '../../src/runtime/flow/index.mjs';
 import { listFlows, loadFlowRunner, resolveFlowFile } from '../../src/runtime/flow/loader.mjs';
@@ -379,4 +381,103 @@ test('in-repo .cospan/flows ships loadable workspace dev and review presets', as
   assert.match(devSrc, /maxRounds: 2/);
   assert.match(devSrc, /maxRounds: 1/);
   assert.doesNotMatch(devSrc, /VERDICT_SCHEMA/);
+});
+
+test('synthesize() and orchestrate() preserve noTools in delegated jobs', (t) => {
+  const repo = makeTempGitRepo();
+  t.after(() => {
+    rmFlowDir(repo);
+    rmFlowDir(repo + '-cospan-cfg');
+  });
+  const file = path.join(repo, 'delegation.mjs');
+  fs.writeFileSync(
+    file,
+    `
+    import assert from 'node:assert/strict';
+    import { agent, orchestrate, synthesize } from 'cospan/flow';
+    const lead = agent('agy/gemini-4-neon', { effort: 'high' });
+    const worker = agent('claude/opus', { noTools: true });
+
+    export default async ({ prompt, trace }) => {
+      const synthesis = await synthesize(prompt, { agents: [worker, worker], synthesizer: worker });
+      assert.equal(synthesis.proposals.length, 2);
+      for (const turn of [...synthesis.proposals, synthesis.synthesizer]) {
+        assert.equal(turn.noTools, true);
+        assert.equal(turn.readonly, false);
+        assert.match(turn.text, /tools=none mcp=disabled/);
+      }
+      const orchestrated = await orchestrate(prompt, { lead, workers: { worker } });
+      assert.match(orchestrated.text, /tools=none mcp=disabled/);
+      const workers = trace.toJSON().steps.filter((step) => step.role === 'worker');
+      assert.equal(workers.length, 3);
+      return 'WORKERS ' + workers.map((step) => step.jobId).join(' ');
+    };
+  `
+  );
+  const result = runFlowCospan(['flow', file, '--foreground', '--prompt', 'Build the API'], {
+    cwd: repo,
+    env: { CLAUDE_BIN: FAKE_FILES.claude },
+  });
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  const workers = /^WORKERS (.+)$/m.exec(result.stdout)?.[1];
+  assert.ok(workers, result.stdout);
+  for (const id of workers.split(' ')) {
+    const status = runFlowCospan(['status', id], { cwd: repo });
+    assert.equal(status.code, 0, status.stdout + status.stderr);
+    const job = JSON.parse(status.stdout);
+    assert.equal(job.target, 'claude');
+    assert.equal(job.no_tools, true);
+    assert.equal(job.readonly, false);
+    assert.match(fs.readFileSync(job.result_file, 'utf8'), /tools=none mcp=disabled/);
+  }
+});
+
+test('Pi flows scan and run with the configured account, model, effort, and access', () => {
+  const flowSource = [
+    "import { agent } from 'cospan/flow';",
+    "const piAgent = agent('pi/provider/model', {",
+    "  effort: 'medium', noTools: true, account: 'lab',",
+    '});',
+    'export default async ({ prompt }) => {',
+    "  const turn = await piAgent.run(prompt, { stage: 'pi' });",
+    '  return turn.text + "\\naccount=" + turn.account;',
+    '};',
+  ].join('\n');
+  const plan = scanFlowPlan(flowSource);
+  assert.deepEqual(plan, [
+    [
+      {
+        name: 'pi',
+        kind: 'run',
+        agent: {
+          target: 'pi',
+          model: 'provider/model',
+          role: null,
+          effort: 'medium',
+          readonly: false,
+          noTools: true,
+          account: 'lab',
+        },
+      },
+    ],
+  ]);
+
+  const repo = makeTempGitRepo('cospan-pi-flow-');
+  try {
+    const flowDir = path.join(repo, '.cospan', 'flows');
+    fs.mkdirSync(flowDir, { recursive: true });
+    fs.writeFileSync(path.join(flowDir, 'pi-flow.mjs'), flowSource);
+    const config = path.join(repo, 'accounts.json');
+    fs.writeFileSync(config, JSON.stringify({ accounts: { pi: { lab: { env: {} } } } }));
+    const res = runFlowCospan(
+      ['flow', 'pi-flow', '--foreground', '--config', config, '--prompt', 'delegate'],
+      { cwd: repo, env: { PI_BIN: FAKE_FILES.pi } }
+    );
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /pi_model=provider\/model thinking=medium tools=none no_mcp=true/);
+    assert.match(res.stdout, /account=lab/);
+  } finally {
+    rmFlowDir(repo);
+    rmFlowDir(`${repo}-cospan-cfg`);
+  }
 });

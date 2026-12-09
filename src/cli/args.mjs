@@ -24,6 +24,7 @@ const VALUE_FLAGS = new Set([
 const BOOL_FLAGS = new Set([
   '--readonly',
   '--no-tools',
+  '--writable',
   '--foreground',
   '--restricted',
   '--unrestricted',
@@ -117,6 +118,9 @@ export function parseCliArgs(argv) {
     opts._.push(token);
     i += 1;
   }
+  if (opts.writable && subcmd !== 'continue' && subcmd !== 'restart') {
+    die('`--writable` is only supported by `continue` and `restart`');
+  }
   return { subcmd, opts };
 }
 
@@ -127,6 +131,9 @@ export function validatePermissionsFlags(opts) {
 }
 
 export function validateToolAccessFlags(opts) {
+  if (opts.writable && (opts.noTools || opts.readonly)) {
+    die('cannot combine `--writable` with `--readonly` or `--no-tools`');
+  }
   if (opts.noTools && opts.readonly) {
     die('cannot combine `--no-tools` and `--readonly`');
   }
@@ -195,21 +202,23 @@ export function printHelp() {
     'Usage:',
     '  cospan send --to <agy|codebuddy|codex|claude|dsh|grok|pi> [--readonly] [--no-tools]',
     '    [--restricted|--unrestricted]',
-    '    [--wait] [--raw] [--model <id>] [--effort <low|medium|high|xhigh|max>] [--timeout <dur>]',
-    '    [--config <path>] [--account <alias>] (--prompt <t> | --prompt-file <p> | --stdin)',
+    '    [--wait] [--raw] [--model <id>] [--timeout <dur>]',
+    '    [--effort <inherit|off|minimal|low|medium|high|xhigh|max>]',
+    '    [--config <path>] [--account <alias>]',
+    '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan ask  --to <agy|codebuddy|codex|claude|dsh|grok|pi> [--no-tools]',
     '    [--restricted|--unrestricted] [--model <id>] [--effort <lvl>]',
     '    [--timeout <dur>] [--config <path>] [--account <alias>]',
     '    (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan continue (--id <job-id> | --last [--to <target>]) [--wait]',
-    '    [--readonly] [--no-tools]',
+    '    [--readonly|--no-tools|--writable]',
     '    [--restricted|--unrestricted] [--timeout <dur>] [--model <id>] [--effort <lvl>]',
     '    [--account <alias>] (--prompt <t> | --prompt-file <p> | --stdin)',
     '  cospan wait [<job-id>...] [--timeout <dur>]',
     '  cospan observe [<job-id>]',
     '  cospan result [<job-id>]',
     '  cospan cancel <job-id>',
-    '  cospan restart <job-id> [--readonly] [--no-tools] [--wait] [--timeout <dur>]',
+    '  cospan restart <job-id> [--readonly|--no-tools|--writable] [--wait] [--timeout <dur>]',
     '    [--account <alias>]',
     '  cospan status [<job-id>]',
     '  cospan flow <name|path> [--wait] [--foreground] [--restricted|--unrestricted]',
@@ -227,6 +236,7 @@ export function printHelp() {
     '  `pi`, `codebuddy`, and `claude`. Other targets fail before launch.',
     '  Pi disables built-in, extension, and MCP tools.',
     '  CodeBuddy and Claude disable built-in tools and MCP servers.',
+    '  Use `--writable` on continue or restart to clear either inherited access limit.',
     '',
     'Exit codes for `wait` / `--wait` / `status <id>`:',
     '  0 = done | 2 = running | 3 = error/crashed | 4 = canceled | 5 = attention (resumable)',

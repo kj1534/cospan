@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { FAKE_FILES } from '../helpers/paths.mjs';
 import { captureGitBaseline, collectGitManifest } from '../../src/runtime/flow/git-delta.mjs';
 import { listFlows, resolveFlowFile } from '../../src/runtime/flow/loader.mjs';
 import { makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
@@ -323,4 +324,50 @@ test('folder-packaged flows: listFlows, precedence, explicit dir, and ./dev.md i
     rmFlowDir(repo);
     rmFlowDir(cfgDir);
   }
+});
+
+test('refine() preserves noTools for initial and resumed LLM evaluation', (t) => {
+  const repo = makeTempGitRepo();
+  t.after(() => {
+    rmFlowDir(repo);
+    rmFlowDir(repo + '-cospan-cfg');
+  });
+  const file = path.join(repo, 'refine.mjs');
+  fs.writeFileSync(
+    file,
+    `
+    import assert from 'node:assert/strict';
+    import { agent, refine } from 'cospan/flow';
+    const writer = agent('claude/opus', { noTools: true });
+    const evaluator = agent('claude/sonnet', { noTools: true });
+
+    export default async ({ prompt }) => {
+      const initial = await writer.run(prompt);
+      const refined = await refine(initial, { evaluator, criteria: 'Check text', maxRounds: 1 });
+      assert.equal(refined.rounds, 1);
+      assert.equal(refined.sessionId, initial.sessionId);
+      assert.match(refined.text, /tools=none mcp=disabled/);
+      assert.deepEqual(refined.evaluations.map((entry) => entry.verdict), ['revise', 'pass']);
+      return 'EVALUATORS ' + refined.evaluations.map((entry) => entry.jobId).join(' ');
+    };
+  `
+  );
+  const result = runFlowCospan(['flow', file, '--foreground', '--prompt', 'Refine this answer'], {
+    cwd: repo,
+    env: { CLAUDE_BIN: FAKE_FILES.claude, FAKE_CLAUDE_REFINE_EVALUATOR_MODEL: 'sonnet' },
+  });
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  const evaluators = /^EVALUATORS (.+)$/m.exec(result.stdout)?.[1];
+  assert.ok(evaluators, result.stdout);
+  const jobs = evaluators.split(' ').map((id) => {
+    const status = runFlowCospan(['status', id], { cwd: repo });
+    assert.equal(status.code, 0, status.stdout + status.stderr);
+    const job = JSON.parse(status.stdout);
+    assert.equal(job.flow_role, 'evaluator');
+    assert.equal(job.no_tools, true);
+    assert.equal(job.readonly, false);
+    assert.match(fs.readFileSync(job.result_file, 'utf8'), /tools=none mcp=disabled/);
+    return job;
+  });
+  assert.equal(jobs[1].continued_from, jobs[0].id);
 });

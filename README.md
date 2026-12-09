@@ -225,15 +225,15 @@ Claude Code and Codex cache plugins by version and require a restart after upgra
 
 ## Harnesses
 
-| Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                       |
-| ---------------------------- | --------------------------- | ----------- | -------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
-| **CodeBuddy** (`codebuddy`)  | Tencent · multi-provider    | `$cospan:*` | `inherit` (defer to CodeBuddy CLI settings)                    |
-| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
-| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
-| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
-| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                |
-| **Pi Coding Agent** (`pi`)   | Pi · multi-provider         | `$cospan:*` | `inherit` (defer to Pi model & thinking settings)              |
+| Harness                      | Ecosystem                   | Invocation                     | Built-in model shortcuts                                       |
+| ---------------------------- | --------------------------- | ------------------------------ | -------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*`                    | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
+| **CodeBuddy** (`codebuddy`)  | Tencent · multi-provider    | `$cospan:*`                    | `inherit` (defer to CodeBuddy CLI settings)                    |
+| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*`                    | `sol`, `terra`, `astra`, `luna`                                |
+| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*`                    | `sonnet`, `opus`, `haiku`, `fable`                             |
+| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*`                    | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
+| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*`                    | `build`, `fast`                                                |
+| **Pi Coding Agent** (`pi`)   | Pi · multi-provider         | Target only (CLI / MCP / flow) | `inherit` (defer to Pi model & thinking settings)              |
 
 _More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
 
@@ -255,7 +255,7 @@ Cospan merges built-in defaults with `~/.cospan/config.json`, `<workspace>/.cosp
 ```
 
 - **Accounts**: `accounts.<target>.<alias>` entries supply an `env` map, plus `codex_home` (`CODEX_HOME`) and `auth_file` (`CODEBUDDY_AUTH_FILE_PATH`) where the target supports path isolation. Select one with `--account <alias>` (or `account` in MCP/flow), inherit it on `continue`/`restart`, and reset with `--account default` or `--account inherit`. Workspace config files (`<workspace>/.cospan/config.json`, `cospan.config.json`) are untrusted and never override `accounts` or `defaults.<target>.account`; define accounts in `~/.cospan/config.json`, the workspace trajectory config, or `--config`. `cospan config` masks account paths and env values in its output.
-- **No tools**: `--no-tools` / `no_tools: true` disables all built-in tools and MCP servers for prompt-only reasoning on `claude`, `codebuddy`, and `pi` (mutually exclusive with `--readonly`); Pi runs with `--no-tools --no-mcp`, while CodeBuddy and Claude pass an empty `--tools` allowlist plus `--strict-mcp-config`. Claude fails closed: if enterprise-managed MCP policy rejects `--strict-mcp-config`, the upstream CLI error is surfaced instead of a `done` result. In `cospan-flow`, pass `agent('pi/...', { noTools: true, account: 'lab' })`; `synthesize()` analysts and `refine()` evaluators preserve `noTools` instead of downgrading to `readonly`.
+- **No tools**: `--no-tools` / `no_tools: true` disables all built-in tools and MCP servers for prompt-only reasoning on `claude`, `codebuddy`, and `pi` (mutually exclusive with `--readonly`); Pi runs with `--no-tools --no-mcp`, while CodeBuddy and Claude pass an empty `--tools` allowlist plus `--strict-mcp-config`. Claude fails closed: if enterprise-managed MCP policy rejects `--strict-mcp-config`, the upstream CLI error is surfaced instead of a `done` result. In `cospan-flow`, pass `agent('pi/...', { noTools: true, account: 'lab' })`; `synthesize()` analysts and `refine()` evaluators preserve `noTools`. Follow-ups inherit the prior access mode. Use `--writable` with `continue` or `restart`, or set `no_tools: false` or `readonly: false` in `cospan_continue` to restore writable access.
 
 ## How It Works
 
@@ -267,12 +267,12 @@ Full peer stream logs live out-of-tree under `~/.cospan/trajectories/` so your r
 
 ## How Cospan Compares
 
-| Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                   |
-| :--------------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan is **symmetric across all 7 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
-| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.     |
-| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.  |
-| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.  |
+| Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                                    |
+| :--------------------------------------------- | :------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan delegates to **seven targets** from its supported hosts and adds batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
+| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.                      |
+| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.                   |
+| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.                   |
 
 _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approaches](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/#appendix-comparison-with-related-approaches)._
 
@@ -280,7 +280,7 @@ _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approa
 
 ### Can I call OpenAI Codex from Claude Code (and vice versa)?
 
-Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **CodeBuddy (`codebuddy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, **Grok Build (`grok`)**, and **Pi Coding Agent (`pi`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
+Yes. Use `/cospan:codex` in Claude Code or `$cospan:claude` in Codex. Cospan can delegate to Antigravity, CodeBuddy, Codex, Claude Code, DeepSeek Harness, Grok Build, and Pi Coding Agent through its CLI, MCP server, and flows.
 
 ### How do I orchestrate Claude Code, Codex, and Antigravity together in one workflow?
 

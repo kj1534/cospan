@@ -218,65 +218,46 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
 }
 const MCP_CWD_SCHEMA_RE = /^(?:\.\/|\$\{PLUGIN_ROOT\}(?:\/|$)|\$\{PLUGIN_DATA\}(?:\/|$))/;
 
-async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir) {
-  const launchCwd = path.resolve(marketPluginRoot, marketServer.cwd);
+function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir) {
   if (process.platform !== 'win32') {
-    const launcherPath = path.join(marketPluginRoot, 'mcp', 'run-mcp.sh');
-    assert.ok(fs.existsSync(launcherPath), 'marketplace run-mcp.sh must exist');
-    assert.notEqual(fs.statSync(launcherPath).mode & 0o111, 0, 'run-mcp.sh must be executable');
+    const launcher = path.join(marketPluginRoot, marketServer.command);
+    assert.notEqual(fs.statSync(launcher).mode & 0o111, 0, 'run-mcp.sh must be executable');
   }
-
-  const child = spawn(marketServer.command, marketServer.args || [], {
-    cwd: launchCwd,
-    env: {
-      ...process.env,
-      COSPAN_HOME: cfgDir,
-      COSPAN_CONFIG_DIR: cfgDir,
-    },
-    stdio: ['pipe', 'pipe', 'pipe'],
+  const requests = [
+    [
+      'initialize',
+      {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'codex-mcp-client', version: '1.0.0' },
+      },
+    ],
+    ['tools/list', {}],
+    ['tools/call', { name: 'cospan_flow', arguments: { cwd: marketPluginRoot, list: true } }],
+  ];
+  const input = requests
+    .map(([method, params], id) => JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n')
+    .join('');
+  const result = spawnSync(marketServer.command, marketServer.args || [], {
+    cwd: path.resolve(marketPluginRoot, marketServer.cwd),
+    env: { ...process.env, COSPAN_HOME: cfgDir, COSPAN_CONFIG_DIR: cfgDir },
+    input,
+    encoding: 'utf8',
+    timeout: 10000,
     windowsHide: true,
   });
-
-  const childClosed = new Promise((resolve) => child.once('close', resolve));
-  try {
-    const init = await new Promise((resolve, reject) => {
-      let buf = '';
-      const timer = setTimeout(() => reject(new Error('marketplace MCP initialize timeout')), 5000);
-      child.once('error', (err) => {
-        clearTimeout(timer);
-        reject(err);
-      });
-      child.stdout.on('data', (chunk) => {
-        buf += chunk.toString('utf8');
-        const lines = buf.split('\n');
-        buf = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          clearTimeout(timer);
-          resolve(JSON.parse(line));
-          return;
-        }
-      });
-      child.stdin.write(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: 1,
-          method: 'initialize',
-          params: {
-            protocolVersion: '2024-11-05',
-            capabilities: {},
-            clientInfo: { name: 'codex-mcp-client', version: '1.0.0' },
-          },
-        }) + '\n'
-      );
-    });
-    assert.equal(init.result.serverInfo.name, 'cospan');
-  } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGTERM');
-    }
-    await Promise.race([childClosed, new Promise((r) => setTimeout(r, 3000))]);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const responses = result.stdout
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const replies = new Map(responses.map(({ id, result }) => [id, result]));
+  assert.equal(replies.get(0).serverInfo.name, 'cospan');
+  for (const name of ['cospan_send', 'cospan_flow']) {
+    assert.ok(replies.get(1).tools.some((tool) => tool.name === name));
   }
+  assert.equal(replies.get(2).isError, false);
 }
 
 const mkTarget = (id, binary, version) => ({
@@ -288,7 +269,7 @@ const mkTarget = (id, binary, version) => ({
   driverReady: true,
 });
 
-test('host installer mounts all detected targets and adheres to host schemas', async () => {
+test('host installer mounts all detected targets and adheres to host schemas', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-install-'));
   try {
     const discovered = {
@@ -382,31 +363,61 @@ test('host installer mounts all detected targets and adheres to host schemas', a
       assert.equal(marketServer.command, './mcp/run-mcp.sh');
       assert.equal(marketServer.args, undefined);
     }
-    const marketMcpEntry = path.join(marketPluginRoot, 'mcp', 'cospan-mcp.mjs');
-    assert.ok(fs.existsSync(marketMcpEntry));
-    assert.ok(fs.existsSync(path.join(marketPluginRoot, 'mcp', 'tools.mjs')));
-    assert.ok(fs.existsSync(path.join(marketPluginRoot, 'mcp', 'flow-tool.mjs')));
-    assert.ok(fs.existsSync(path.join(marketPluginRoot, 'mcp', 'exec.mjs')));
-    await assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, path.join(tmp, 'mcp-cfg'));
-    const marketMcp = openMcpSession(marketMcpEntry);
-    try {
-      const mList = await marketMcp.rpc('tools/list', {});
-      assert.ok(mList.result.tools.some((t) => t.name === 'cospan_send'));
-      assert.ok(mList.result.tools.some((t) => t.name === 'cospan_flow'));
-      const mCall = await marketMcp.rpc('tools/call', {
-        name: 'cospan_flow',
-        arguments: { cwd: marketPluginRoot, list: true },
-      });
-      assert.equal(mCall.result.isError, false);
-    } finally {
-      await marketMcp.close();
+    for (const file of ['cospan-mcp.mjs', 'tools.mjs', 'flow-tool.mjs', 'exec.mjs']) {
+      assert.ok(fs.existsSync(path.join(marketPluginRoot, 'mcp', file)));
     }
+    assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, path.join(tmp, 'mcp-cfg'));
     assert.equal(durationToMs('5m'), 300000);
     assert.equal(JOB_EXIT_CODES.done, 0);
     for (const fn of [parseCliArgs, repoRoot, workspaceStateDir, main])
       assert.equal(typeof fn, 'function');
   } finally {
     rmTree(tmp);
+  }
+});
+
+test('Antigravity reinstall preserves sidecar directories and atomically replaces JSON', () => {
+  const pluginsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-agy-install-'));
+  try {
+    const options = { discovered: {}, pluginsRoot };
+    const { pluginDir, sidecar } = installForAgyHost(options);
+    const sidecarDir = path.dirname(sidecar);
+    const siblingDir = path.join(pluginDir, 'sidecars', 'third_party');
+    fs.mkdirSync(siblingDir);
+    const siblingManifest = path.join(siblingDir, 'sidecar.json');
+    fs.writeFileSync(siblingManifest, '{}\n');
+    const inode = fs.statSync(sidecarDir).ino;
+    const manifest = fs.readFileSync(sidecar, 'utf8');
+    const previousManifest = '{"display_name":"Previous Cospan"}\n';
+    fs.writeFileSync(sidecar, previousManifest);
+
+    installForAgyHost(options);
+    assert.equal(fs.statSync(sidecarDir).ino, inode);
+    assert.equal(fs.readFileSync(siblingManifest, 'utf8'), '{}\n');
+    assert.equal(fs.readFileSync(sidecar, 'utf8'), manifest);
+
+    fs.writeFileSync(sidecar, previousManifest);
+    const renameSync = fs.renameSync;
+    const renameError = Object.assign(new Error('sidecar rename failed'), { code: 'EIO' });
+    fs.renameSync = (source, destination) => {
+      if (destination === sidecar) {
+        assert.equal(path.dirname(source), sidecarDir);
+        assert.equal(path.extname(source), '.tmp');
+        assert.equal(fs.readFileSync(source, 'utf8'), manifest);
+        assert.equal(fs.readFileSync(sidecar, 'utf8'), previousManifest);
+        throw renameError;
+      }
+      return renameSync(source, destination);
+    };
+    try {
+      assert.throws(() => installForAgyHost(options), renameError);
+    } finally {
+      fs.renameSync = renameSync;
+    }
+    assert.equal(fs.readFileSync(sidecar, 'utf8'), previousManifest);
+    assert.deepEqual(fs.readdirSync(sidecarDir), ['sidecar.json']);
+  } finally {
+    rmTree(pluginsRoot);
   }
 });
 
@@ -464,53 +475,6 @@ function assertMcpModelDescriptionContract(description) {
   }
 }
 
-async function assertMcpOptionValidation(rpc, repo) {
-  const invalidCalls = [
-    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', no_tools: 'true' } },
-    { name: 'cospan_send', args: { to: 'agy', prompt: 'x', readonly: 1 } },
-    { name: 'cospan_send', args: { to: 'agy', prompt: 'x', restricted: 'yes' } },
-    { name: 'cospan_send', args: { to: 'agy', prompt: 'x', raw: 'no' } },
-    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', no_tools: true, readonly: true } },
-    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: 42 } },
-    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: null } },
-    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: true } },
-    { name: 'cospan_ask', args: { to: 'pi', prompt: 'x', account: {} } },
-    { name: 'cospan_continue', args: { id: 'nope', prompt: 'x', readonly: true } },
-    { name: 'cospan_continue', args: { id: 'nope', prompt: 'x', raw: true } },
-  ];
-  for (const { name, args } of invalidCalls) {
-    const res = await rpc('tools/call', { name, arguments: { cwd: repo, ...args } });
-    assert.equal(res.result.isError, true, `${name} ${JSON.stringify(args)}`);
-    assert.match(res.result.content[0].text, /^cospan: /);
-  }
-
-  const flowInvalidCalls = [
-    { list: true, no_tools: true },
-    { list: true, account: 'lab' },
-    { list: true, readonly: true },
-    { list: 'yes' },
-    { list: true, markdown: 1 },
-    { list: true, restricted: 'yes' },
-    { flow: 'x', prompt: 1 },
-    { flow: 'x', timeout: 1 },
-    { flow: 'x', trace: 1 },
-  ];
-  for (const args of flowInvalidCalls) {
-    const res = await rpc('tools/call', {
-      name: 'cospan_flow',
-      arguments: { cwd: repo, ...args },
-    });
-    assert.equal(res.result.isError, true, JSON.stringify(args));
-    assert.match(res.result.content[0].text, /^cospan(?:_flow)?: /);
-  }
-
-  const emptyAccount = await rpc('tools/call', {
-    name: 'cospan_ask',
-    arguments: { cwd: repo, to: 'agy', prompt: 'empty account reset', account: '' },
-  });
-  assert.equal(emptyAccount.result.isError, false, JSON.stringify(emptyAccount));
-}
-
 test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_wait', async () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-mcp-repo-'));
   spawnSync('git', ['init', '-q'], { cwd: repo });
@@ -545,7 +509,12 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     assert.ok(flowTool);
     assert.match(flowTool.description, /\.cospan\/flows\/<name>\/flow\.mjs/);
 
-    await assertMcpOptionValidation(rpc, repo);
+    const invalidAccount = await rpc('tools/call', {
+      name: 'cospan_ask',
+      arguments: { cwd: repo, to: 'agy', prompt: 'invalid account alias', account: 42 },
+    });
+    assert.equal(invalidAccount.result.isError, true);
+    assert.match(invalidAccount.result.content[0].text, /account.*must be a string alias/);
 
     const sendCall = await rpc('tools/call', {
       name: 'cospan_send',

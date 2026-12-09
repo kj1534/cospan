@@ -110,13 +110,21 @@ if (process.env.FAKE_CLAUDE_TOUCH_FILE) {
   );
 }
 
+const evalVerdict =
+  st.model === process.env.FAKE_CLAUDE_REFINE_EVALUATOR_MODEL
+    ? st.resumeId
+      ? { verdict: 'pass', summary: 'Confirmed after rework' }
+      : { verdict: 'revise', summary: 'Needs polish', feedback: 'Polish the answer' }
+    : null;
+
 const summary =
   `Status: DONE\nclaude_model=${st.model} effort=${st.effort} perm_mode=${st.permMode} ` +
   `skip_perms=${st.skipPerms} restricted=${st.restricted} ` +
   `disallowed=${st.disallowedTools || 'none'} ` +
   `tools=${st.tools === '' ? 'none' : st.tools} ` +
   `mcp=${st.strictMcp ? 'disabled' : 'enabled'} ` +
-  `resumed=${Boolean(st.resumeId)} session=${sessionId}\nprompt_echo=${prompt}`;
+  `resumed=${Boolean(st.resumeId)} session=${sessionId}\nprompt_echo=${prompt}` +
+  (evalVerdict ? `\n<cospan-json>${JSON.stringify(evalVerdict)}</cospan-json>` : '');
 
 if (st.format === 'json') {
   if (delayMs > 0) await sleep(delayMs);

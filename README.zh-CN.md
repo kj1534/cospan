@@ -224,15 +224,15 @@ Claude Code 和 Codex 会按版本号缓存插件，更新完要重启客户端�
 
 ## 支持的工具与模型
 
-| 客户端                       | 模型家族                 | 调用前缀    | 内置模型简写                                                   |
-| ---------------------------- | ------------------------ | ----------- | -------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude | `/cospan-*` | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
-| **CodeBuddy** (`codebuddy`)  | 腾讯 · 多提供商          | `$cospan:*` | `inherit`（沿用 CodeBuddy CLI 自身设置）                       |
-| **Codex** (`codex`)          | OpenAI · GPT             | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                |
-| **Claude Code** (`claude`)   | Anthropic · Claude       | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             |
-| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
-| **Grok Build** (`grok`)      | xAI · Grok               | `/cospan:*` | `build`, `fast`                                                |
-| **Pi Coding Agent** (`pi`)   | Pi · 多提供商            | `$cospan:*` | `inherit`（沿用 Pi 自身模型与思考设置）                        |
+| 客户端                       | 模型家族                 | 调用前缀                     | 内置模型简写                                                   |
+| ---------------------------- | ------------------------ | ---------------------------- | -------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude | `/cospan-*`                  | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
+| **CodeBuddy** (`codebuddy`)  | 腾讯 · 多提供商          | `$cospan:*`                  | `inherit`（沿用 CodeBuddy CLI 自身设置）                       |
+| **Codex** (`codex`)          | OpenAI · GPT             | `$cospan:*`                  | `sol`, `terra`, `astra`, `luna`                                |
+| **Claude Code** (`claude`)   | Anthropic · Claude       | `/cospan:*`                  | `sonnet`, `opus`, `haiku`, `fable`                             |
+| **DeepSeek Harness** (`dsh`) | DeepSeek 及自定义提供商  | `/cospan-*`                  | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
+| **Grok Build** (`grok`)      | xAI · Grok               | `/cospan:*`                  | `build`, `fast`                                                |
+| **Pi Coding Agent** (`pi`)   | Pi · 多提供商            | 仅作目标（CLI / MCP / flow） | `inherit`（沿用 Pi 自身模型与思考设置）                        |
 
 _后续还会陆续接入更多工具——Cospan 的驱动层设计得比较轻量，接入新的编程 Agent CLI 很方便。_
 
@@ -254,7 +254,7 @@ Cospan 按内置默认值 → `~/.cospan/config.json` → `<workspace>/.cospan/c
 ```
 
 - **账号**：`accounts.<target>.<alias>` 条目提供 `env` 覆盖；支持路径隔离的目标还能写 `codex_home`（对应 `CODEX_HOME`）和 `auth_file`（对应 `CODEBUDDY_AUTH_FILE_PATH`）。用 `--account <alias>`（或 MCP / flow 里的 `account`）选择，`continue`/`restart` 默认继承，`--account default` / `--account inherit` 可重置。工作区配置文件（`<workspace>/.cospan/config.json`、`cospan.config.json`）属于不可信输入，永远不会覆盖 `accounts` 或 `defaults.<target>.account`；账号请定义在 `~/.cospan/config.json`、工作区 trajectory 配置或 `--config` 中。`cospan config` 输出会把账号路径与 env 值脱敏。
-- **禁用工具**：`--no-tools` / `no_tools: true` 让 `claude`、`codebuddy`、`pi` 同时禁用全部内置工具与 MCP，只做纯提示词推理（与 `--readonly` 互斥）；Pi 使用 `--no-tools --no-mcp`，CodeBuddy 与 Claude 则传空 `--tools` 白名单并附加 `--strict-mcp-config`。Claude 采用失败即关闭策略：若企业级 MCP 策略拒绝 `--strict-mcp-config`，会直接透出上游 CLI 错误，而不是返回 `done`。在 `cospan-flow` 里可直接写 `agent('pi/...', { noTools: true, account: 'lab' })`；`synthesize()` 的分析者与 `refine()` 的评审者会保留 `noTools`，不再静默降级为 `readonly`。
+- **禁用工具**：`--no-tools` / `no_tools: true` 让 `claude`、`codebuddy`、`pi` 同时禁用全部内置工具与 MCP，只做纯提示词推理（与 `--readonly` 互斥）；Pi 使用 `--no-tools --no-mcp`，CodeBuddy 与 Claude 则传空 `--tools` 白名单并附加 `--strict-mcp-config`。Claude 采用失败即关闭策略：若企业级 MCP 策略拒绝 `--strict-mcp-config`，会直接透出上游 CLI 错误，而不是返回 `done`。在 `cospan-flow` 里可直接写 `agent('pi/...', { noTools: true, account: 'lab' })`；`synthesize()` 的分析者与 `refine()` 的评审者会保留 `noTools`。续接和重启默认继承访问模式。要恢复可写模式，可在 CLI 的 `continue` 或 `restart` 中加 `--writable`，或在 `cospan_continue` 中传 `no_tools: false` 或 `readonly: false`。
 
 ## 底层机制
 
@@ -268,7 +268,7 @@ Cospan 按内置默认值 → `~/.cospan/config.json` → `<workspace>/.cospan/c
 
 | 方案类别                   | 代表项目                                     | 与 Cospan 的核心区别                                                                                                                                                          |
 | :------------------------- | :------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。Cospan 支持**七端对称互调**，补齐了多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。             |
+| **单向 / 点对点桥接插件**  | `openai/codex-plugin-cc`、`agy-staff`        | 聚焦于单一宿主调用单一目标（如仅 Claude Code → Codex）。Cospan 可从支持的宿主向**七种目标**派活，并提供多任务批量 `WaitAll`、跨 worktree 侧边栏与可编程工作流 `cospan-flow`。 |
 | **中心化多端工作台**       | T3 Code、Orca、Multica、AgentsRoom           | 提供独立的桌面 IDE 或任务看板，由人类在新界面里切分支和建会话。Cospan 是**去中心化插件与 CLI**：留在你原本的主力客户端里，由当前主 Agent 按需在后台自主派活。                 |
 | **API 反代与模型路由**     | `claude-code-router`、`9router`、CLIProxyAPI | 在同一个外壳里替换底层模型 API，容易损失原生工具链调教与独占能力。Cospan 直接本地调用官方原生无头 CLI，始终保留完整的 **`Model × Harness`**（如 Codex Terra 浏览器控制）。    |
 | **手动 Git Worktree 切换** | Shell 脚本、多终端窗口手动复制               | 需要人工来回传话、盯进度与搬运 Diff。Cospan 自动处理非阻塞派发（`send`/`wait`）、限长 `<= 8 KiB` 进度查看（`observe`）以及多阶段闭环（`synthesize`/`orchestrate`/`refine`）。 |
@@ -281,7 +281,7 @@ _更详细的架构取舍对比可参考深度介绍文中的 [Appendix：与常
 
 ### Claude Code 和 Codex 可以互相调用吗？
 
-可以。Cospan 支持 **Antigravity (`agy`)**、**CodeBuddy (`codebuddy`)**、**OpenAI Codex (`codex`)**、**Claude Code (`claude`)**、**DeepSeek Harness (`dsh`)**、**Grok Build (`grok`)** 与 **Pi Coding Agent (`pi`)** 七端双向互调（例如在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude` 或 `$cospan:agy`），同时也提供标准 stdio MCP 工具。
+可以。在 Claude Code 里用 `/cospan:codex`，在 Codex 里用 `$cospan:claude`。CLI、MCP 和 flow 都可以向 Antigravity、CodeBuddy、Codex、Claude Code、DeepSeek Harness、Grok Build 和 Pi Coding Agent 派活。
 
 ### 怎么把 Claude Code、Codex、Antigravity 串成一个工作流？
 

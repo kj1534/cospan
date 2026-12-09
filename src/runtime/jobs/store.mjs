@@ -90,7 +90,7 @@ export function jobAccessLabel(job) {
 }
 
 export function jobAccessFields(job) {
-  return { readonly: Boolean(job.readonly || job.no_tools), no_tools: Boolean(job.no_tools) };
+  return { readonly: Boolean(job.readonly), no_tools: Boolean(job.no_tools) };
 }
 
 function unlinkFlowRosterArtifacts(old) {

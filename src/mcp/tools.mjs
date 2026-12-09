@@ -18,16 +18,15 @@ const NO_TOOLS_PROP = {
   type: 'boolean',
   description:
     'Set true to disable all built-in tools and MCP servers on pi, codebuddy, and claude. ' +
-    'Mutually exclusive with readonly. Other targets reject this option.',
+    'Pi also disables extension tools. Mutually exclusive with readonly. ' +
+    'Other targets reject this option.',
 };
-const RESTRICTED_PROP = {
-  type: 'boolean',
-  description:
-    'Set true to opt into target-specific restriction: OS sandbox on codex/dsh, ' +
-    'sandbox/restricted mode on agy/claude/grok, `--permission-mode` approval restriction ' +
-    'on codebuddy (not an OS sandbox), and no effect on writable pi turns. ' +
-    'false/omitted uses cospan config default ("unrestricted").',
-};
+const RESTRICTED_PARAM_DESC =
+  'Set true to request target-specific restrictions. Codex and DSH use OS sandboxing. ' +
+  'Antigravity and Grok use their sandbox flags. Claude uses restricted permission modes. ' +
+  'CodeBuddy uses `--permission-mode` for approvals. ' +
+  'Pi has no OS sandbox. Its tool allowlist applies to read-only turns, ' +
+  'and no_tools disables its tools entirely.';
 const MODEL_PARAM_DESC =
   'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
   'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
@@ -64,7 +63,10 @@ export const TOOLS = [
             'false (default) allows workspace edits.',
         },
         no_tools: NO_TOOLS_PROP,
-        restricted: RESTRICTED_PROP,
+        restricted: {
+          type: 'boolean',
+          description: RESTRICTED_PARAM_DESC + ' Set false for unrestricted permissions.',
+        },
         raw: {
           type: 'boolean',
           description: 'Set true to skip the cospan protocol envelope and send raw prompt text.',
@@ -150,17 +152,23 @@ export const TOOLS = [
         },
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
         account: ACCOUNT_PROP,
+        readonly: {
+          type: 'boolean',
+          description:
+            'Set true for read-only access. ' +
+            'Set false for writable access unless no_tools is true. ' +
+            'Omit both access flags to inherit the prior mode.',
+        },
         no_tools: {
           ...NO_TOOLS_PROP,
           description:
-            NO_TOOLS_PROP.description + " Omit or set false to inherit the prior job's mode.",
+            NO_TOOLS_PROP.description +
+            ' Set false for writable access unless readonly is true. ' +
+            'Omit both access flags to inherit the prior mode.',
         },
         restricted: {
           type: 'boolean',
-          description:
-            'Optional override to opt into target-specific restriction on the continued turn ' +
-            '(OS sandbox on codex/dsh; sandbox/restricted mode on agy/claude/grok; ' +
-            '`--permission-mode` approval restriction on codebuddy; no effect on pi).',
+          description: RESTRICTED_PARAM_DESC + ' Omit to inherit the prior permissions.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -220,10 +228,7 @@ export const TOOLS = [
         no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
-          description:
-            'Optional override to opt into target-specific restriction (OS sandbox on ' +
-            'codex/dsh; sandbox/restricted mode on agy/claude/grok; `--permission-mode` ' +
-            'approval restriction on codebuddy; no effect on pi).',
+          description: RESTRICTED_PARAM_DESC + ' Set false for unrestricted permissions.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -275,8 +280,8 @@ function parseWaitIds(args) {
 const TOOL_HANDLERS = {
   async cospan_send(cospanBin, args, cwd, env) {
     const cliArgs = ['send', '--to', String(args.to || ''), '--stdin', '--json'];
-    if (args.readonly) cliArgs.push('--readonly');
-    if (args.raw) cliArgs.push('--raw');
+    if (args.readonly === true) cliArgs.push('--readonly');
+    if (args.raw === true) cliArgs.push('--raw');
     appendCommonExecFlags(cliArgs, args);
     const res = await runCliAsync(cospanBin, cliArgs, {
       cwd,
@@ -317,6 +322,10 @@ const TOOL_HANDLERS = {
       cliArgs.push('--id', String(args.id || ''));
     }
     cliArgs.push('--stdin', '--json');
+    if (args.readonly === true) cliArgs.push('--readonly');
+    else if (args.no_tools !== true && (args.no_tools === false || args.readonly === false)) {
+      cliArgs.push('--writable');
+    }
     appendCommonExecFlags(cliArgs, args);
     const res = await runCliAsync(cospanBin, cliArgs, {
       cwd,
@@ -359,15 +368,10 @@ const TOOL_HANDLERS = {
   },
 };
 
-const BOOLEAN_TOOL_OPTIONS = ['no_tools', 'readonly', 'restricted', 'raw'];
-const UNSUPPORTED_TOOL_OPTIONS = {
-  cospan_continue: ['readonly', 'raw'],
-};
-
-function validateToolArguments(name, args) {
-  for (const key of BOOLEAN_TOOL_OPTIONS) {
+function validateAccessArguments(args) {
+  for (const key of ['no_tools', 'readonly', 'restricted']) {
     if (args[key] !== undefined && typeof args[key] !== 'boolean') {
-      return `\`${key}\` must be a boolean (received ${typeof args[key]})`;
+      return `\`${key}\` must be a boolean`;
     }
   }
   if (args.no_tools === true && args.readonly === true) {
@@ -375,10 +379,6 @@ function validateToolArguments(name, args) {
   }
   if (args.account !== undefined && typeof args.account !== 'string') {
     return '`account` must be a string alias';
-  }
-  const unsupported = (UNSUPPORTED_TOOL_OPTIONS[name] || []).find((key) => args[key] !== undefined);
-  if (unsupported) {
-    return `\`${name}\` does not support \`${unsupported}\`; omit it or use \`cospan_send\``;
   }
   return null;
 }
@@ -390,7 +390,7 @@ export async function callTool(cospanBin, name, args = {}, options = {}) {
   if (!handler) {
     throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
   }
-  const argError = validateToolArguments(name, args || {});
+  const argError = validateAccessArguments(args || {});
   if (argError) {
     return { isError: true, content: [{ type: 'text', text: `cospan: ${argError}` }] };
   }

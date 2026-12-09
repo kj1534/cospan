@@ -9,7 +9,6 @@ import { createStreamOutcome } from './stream-outcome.mjs';
 const VALID_EFFORTS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const FILE_MUTATION_TOOLS = new Set(['edit', 'write']);
 const READONLY_TOOLS = 'read,grep,find,ls';
-const MISSING_COMPLETION_MESSAGE = 'Pi exited without a completion event.';
 
 export function resolvePiModelAndEffort(options = {}) {
   return resolveDriverModelAndEffort({
@@ -79,9 +78,7 @@ function streamErrorText(event) {
 }
 
 function compactionFailure(event) {
-  return event.aborted === true
-    ? 'Pi execution was aborted.'
-    : errorText(event.errorMessage || event.error);
+  return event.aborted === true ? 'Pi execution was aborted.' : errorText(event.errorMessage);
 }
 
 function createPiEventHandlers({ tracker, session, outcome, state, captureAssistant, settle }) {
@@ -124,15 +121,13 @@ function createPiEventHandlers({ tracker, session, outcome, state, captureAssist
       const assistantErr = assistantFailure(state.assistant);
       if (assistantErr) return settle(state.compactionError || assistantErr);
       if (state.compactionError) {
-        if (!state.assistant) return settle(state.compactionError || 'Pi turn failed.');
+        if (!state.assistant) return settle(state.compactionError);
         // The answer already completed; a failed post-turn compaction must not discard it.
         tracker.warn(`Post-turn compaction failed: ${state.compactionError}`);
       }
       return settle(null);
     },
-    auto_compaction_start: resetCompaction,
     compaction_start: resetCompaction,
-    auto_compaction_end: applyCompactionEnd,
     compaction_end: applyCompactionEnd,
     error: (event) => outcome.markTerminalFailure(streamErrorText(event), 'Pi stream error.'),
   };
@@ -193,22 +188,10 @@ function createPiStreamSession({ onConversation = () => {} } = {}) {
       return Boolean(handlers[event.type]?.(event));
     },
     finalize(exitOrCtx = null, extraNative = {}) {
-      const result = outcome.finalize(exitOrCtx, {
+      return outcome.finalize(exitOrCtx, {
         ...piResultMetadata(state.assistant),
         ...extraNative,
       });
-      if (result.reason !== 'missing_result') return result;
-      return {
-        ...result,
-        ok: false,
-        reason: 'target_error',
-        payload: null,
-        streamFailure: MISSING_COMPLETION_MESSAGE,
-        native: {
-          ...result.native,
-          stream_error: excerpt(MISSING_COMPLETION_MESSAGE, 512).text,
-        },
-      };
     },
   };
 }

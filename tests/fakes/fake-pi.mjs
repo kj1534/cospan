@@ -71,10 +71,8 @@ const noTools = flags.has('--no-tools');
 const tools = flags.get('--tools') ?? (noTools ? 'none' : 'default');
 const noMcp = flags.has('--no-mcp');
 const failMode = process.env.FAKE_PI_FAIL;
-const aborted = process.env.FAKE_PI_ABORT === '1';
 const cwd = process.cwd();
 
-if (failMode === 'exit') fail(`Model "${model}" not found.`);
 if (!noSession)
   emit('session', { version: 3, id: session, timestamp: new Date().toISOString(), cwd });
 emit('agent_start');
@@ -90,22 +88,16 @@ if (!noTools) {
   }
 }
 
-const evalVerdict = prompt.includes('[Refine Evaluation — Initial Check')
-  ? { verdict: 'revise', summary: 'Needs polish', feedback: 'Polish the answer' }
-  : prompt.includes('[Refine Evaluation — Confirmation Check')
-    ? { verdict: 'pass', summary: 'Confirmed after rework' }
-    : null;
 const text =
   `Status: DONE\npi_model=${model} thinking=${thinking} tools=${tools} no_mcp=${noMcp} ` +
   `no_session=${noSession} ` +
   `resumed=${Boolean(resume)} session=${noSession ? 'none' : session} cwd=${cwd}\n` +
-  `prompt_echo=${prompt}` +
-  (evalVerdict ? `\n<cospan-json>${JSON.stringify(evalVerdict)}</cospan-json>` : '');
-const errorMessage = failMode === '1' ? 'Pi model request failed' : undefined;
+  `prompt_echo=${prompt}`;
+const errorMessage = failMode === 'provider' ? 'Pi model request failed' : undefined;
 const message = {
   role: 'assistant',
-  content: aborted || errorMessage ? [] : [{ type: 'text', text }],
-  stopReason: aborted ? 'aborted' : errorMessage ? 'error' : 'stop',
+  content: errorMessage ? [] : [{ type: 'text', text }],
+  stopReason: errorMessage ? 'error' : 'stop',
   errorMessage,
   usage: { input: 20, output: 12, totalTokens: 32 },
 };
@@ -117,4 +109,5 @@ if (message.stopReason === 'stop') {
 emit('message_end', { message });
 emit('turn_end', { message });
 emit('agent_end', { messages: [message], willRetry: false });
-emit('agent_settled', { aborted });
+if (failMode === 'missing') process.stderr.write('Operation not permitted\n');
+else emit('agent_settled', { aborted: false });

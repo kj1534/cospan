@@ -181,7 +181,7 @@ function appendWorkspaceDeltaReport(baseDeliverable, spec, delta, initialWarning
       `\n\n---\n${FOOTER_WARNING_HEADER} Job ran with ${flag}, ` +
       'but working-tree changes were detected during execution:\n' +
       delta.map((d) => `- ${d}`).join('\n');
-  } else if (!spec.readonly && !spec.raw && delta.length > 0) {
+  } else if (!spec.raw && delta.length > 0) {
     deliverable +=
       `\n\n---\n${FOOTER_DELTA_HEADER}\n` +
       delta
@@ -277,7 +277,8 @@ export async function cmdWorker(jobId) {
         prompt: spec.prompt,
         cwd: spec.cwd,
         branch: gitBranch(spec.cwd),
-        readonly: spec.readonly || spec.no_tools,
+        readonly: spec.readonly,
+        noTools: spec.no_tools,
         preExistingPorcelain: beforePorcelain,
         isContinuation: Boolean(spec.conversation_id),
         raw: spec.raw,
