@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
+export const MAX_RETAINED_JOBS = 200;
+
 export const TARGET_MODEL_SHORTCUTS = {
   agy: ['neon', 'carbon', 'hydrogen', 'opus', 'sonnet'],
   codex: ['sol', 'terra', 'astra', 'luna'],
@@ -37,6 +39,7 @@ export const TARGET_EFFORTS = {
 export const BUILTIN_CONFIG = {
   permissions: 'unrestricted',
   updateCheck: true,
+  maxRetainedJobs: MAX_RETAINED_JOBS,
   defaults: {
     agy: {
       model: 'gemini-4-hydrogen-medium',
@@ -179,6 +182,13 @@ function readJsonIfExists(filePath) {
   }
 }
 
+function retentionOverride(layer, scope) {
+  // Only user-owned config can set the retention of persisted history.
+  if (scope === 'workspace' || scope === 'explicit') return undefined;
+  const limit = layer?.maxRetainedJobs;
+  return Number.isSafeInteger(limit) && limit >= 0 ? limit : undefined;
+}
+
 function mergeGroupWithProvenance({
   targetGroup,
   incomingGroup,
@@ -214,6 +224,12 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
     overrides.updateCheck = { value: layer.updateCheck, source: filePath, scope };
     keys.push('updateCheck');
   }
+  const retention = retentionOverride(layer, scope);
+  if (retention !== undefined) {
+    out.maxRetainedJobs = retention;
+    overrides.maxRetainedJobs = { value: retention, source: filePath, scope };
+    keys.push('maxRetainedJobs');
+  }
   mergeGroupWithProvenance({
     targetGroup: out.defaults,
     incomingGroup: layer.defaults,
@@ -235,17 +251,25 @@ function mergeConfigLayer(base, layer, { filePath, scope, overrides }) {
   return { merged: out, keys };
 }
 
-function nonWorkspaceConfigCandidates(workspaceRoot) {
+function nonWorkspaceConfigCandidates(trajectoryConfigPath) {
   const useLegacy = !process.env.COSPAN_HOME && !process.env.COSPAN_CONFIG_DIR;
   const legacyXdgPath = useLegacy
     ? path.join(os.homedir(), '.config', 'cospan', 'config.json')
     : null;
-  const trajPath = workspaceRoot ? trajectoryConfigFilePath(workspaceRoot) : null;
   return [
     legacyXdgPath ? { scope: 'legacy_global', path: legacyXdgPath } : null,
     { scope: 'global', path: globalConfigFilePath() },
-    trajPath ? { scope: 'trajectory', path: trajPath } : null,
+    trajectoryConfigPath ? { scope: 'trajectory', path: trajectoryConfigPath } : null,
   ].filter(Boolean);
+}
+
+export function loadJobRetentionLimit(trajectoryDir) {
+  const candidates = nonWorkspaceConfigCandidates(path.join(trajectoryDir, 'config.json'));
+  let limit = MAX_RETAINED_JOBS;
+  for (const { scope, path: file } of candidates) {
+    limit = retentionOverride(readJsonIfExists(file), scope) ?? limit;
+  }
+  return limit;
 }
 
 /**
@@ -268,7 +292,8 @@ export function loadEffectiveConfig({
     sources.push({ scope, path: filePath, keys: res.keys });
   };
 
-  for (const candidate of nonWorkspaceConfigCandidates(workspaceRoot)) {
+  const trajectoryConfigPath = workspaceRoot ? trajectoryConfigFilePath(workspaceRoot) : null;
+  for (const candidate of nonWorkspaceConfigCandidates(trajectoryConfigPath)) {
     const data = readJsonIfExists(candidate.path);
     if (data) applyLayer(candidate.scope, candidate.path, data);
   }
