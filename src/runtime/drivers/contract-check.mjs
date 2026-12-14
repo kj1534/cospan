@@ -101,6 +101,22 @@ export const CLI_CONTRACT_SPECS = {
       ],
     },
   ],
+  pi: [
+    {
+      args: ['--help'],
+      requiredFlags: [
+        '--mode',
+        '--print',
+        '--session',
+        '--no-session',
+        '--model',
+        '--thinking',
+        '--tools',
+        '--no-mcp',
+        '--no-approve',
+      ],
+    },
+  ],
 };
 
 function formatProbeFailure(r) {
@@ -115,6 +131,7 @@ function runHelpProbe(binary, probeArgs) {
   const r = spawnSync(spawnCmd.cmd, spawnCmd.args, {
     encoding: 'utf8',
     timeout: 5000,
+    stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
     windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
   });
@@ -163,8 +180,9 @@ export function checkTargetCliContract(targetId, binary) {
         error: `probe \`${targetId} ${probe.args.join(' ')}\` failed: ${res.error}`,
       };
     }
+    const advertisedFlags = new Set(res.output.match(/--[\w-]+/g));
     for (const flag of probe.requiredFlags) {
-      if (res.output.includes(flag)) {
+      if (advertisedFlags.has(flag)) {
         verifiedFlags += 1;
       } else {
         missingFlags.push(`${probe.args.join(' ')}: ${flag}`);

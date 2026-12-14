@@ -93,6 +93,17 @@ const CANDIDATE_SPECS = {
       '/usr/local/bin/grok',
     ],
   },
+  pi: {
+    envVar: 'PI_BIN',
+    binName: 'pi',
+    phase: 1,
+    posixFallbacks: (home) => [
+      path.join(home, '.local', 'bin', 'pi'),
+      '/opt/homebrew/bin/pi',
+      '/usr/local/bin/pi',
+      path.join(home, '.npm-global', 'bin', 'pi'),
+    ],
+  },
 };
 
 function isExecutableFile(filePath, { allowNodeScript = true, platform = process.platform } = {}) {
@@ -146,7 +157,9 @@ function fallbackCandidates(spec, platform, env) {
     ...(spec.winFallbacks ? spec.winFallbacks(home) : []),
     path.join(appData, 'npm', spec.binName),
     path.join(home, '.local', 'bin', spec.binName),
-    path.join(localAppData, 'Programs', ...spec.winProgramSubpath),
+    ...(spec.winProgramSubpath
+      ? [path.join(localAppData, 'Programs', ...spec.winProgramSubpath)]
+      : []),
   ];
 }
 
