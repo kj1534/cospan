@@ -79,7 +79,10 @@ test('Pi ask and inline wait forward stdin with the read-only tool allowlist', (
   assert.equal(sent.code, 0, sent.stdout + sent.stderr);
   assert.match(sent.stdout, READONLY);
   assert.match(sent.stdout, /no_session=false resumed=false/);
-  assert.ok(sent.stdout.includes(`cwd=${cwd}`));
+  // A temporary directory may be reached through a symlink, e.g. /var on macOS.
+  const reportedCwd = / cwd=([^\r\n]+)/u.exec(sent.stdout)?.[1];
+  assert.ok(reportedCwd && path.isAbsolute(reportedCwd), sent.stdout);
+  assert.equal(fs.realpathSync.native(reportedCwd), fs.realpathSync.native(cwd));
   assert.ok(sent.stdout.includes(prompt));
   assert.match(sent.stdout, RESUME);
 });
