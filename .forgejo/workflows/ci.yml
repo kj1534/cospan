@@ -17,6 +17,9 @@ jobs:
     name: Verify (linux-x64, Node 24)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: linux-x64
+    container:
+      image: node:24-bookworm
+      options: --init
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
