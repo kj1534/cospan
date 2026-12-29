@@ -19,7 +19,8 @@ jobs:
     runs-on: linux-x64
     container:
       image: node:24-bookworm
-      options: --init
+      # Forgejo Runner ignores --init in container.options; use its native init key.
+      init: true
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
