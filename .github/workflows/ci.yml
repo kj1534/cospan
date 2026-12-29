@@ -16,7 +16,7 @@ concurrency:
 jobs:
   verify:
     name: Verify (${{ matrix.os }}, Node ${{ matrix.node }})
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.server_url == 'https://github.com' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -43,7 +43,7 @@ jobs:
 
   test-windows:
     name: Tests (Windows)
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.server_url == 'https://github.com' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
