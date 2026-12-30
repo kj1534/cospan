@@ -5,164 +5,28 @@
 <p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">Simplified Chinese</a></p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/cospan"><img src="assets/badges/npm-cospan.svg" height="20" alt="npm: v0.3.0"></a> <a href="#cospan-flow"><img src="assets/badges/cospan-flow.svg" height="20" alt="cospan-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a><br>
   <a href="https://antigravity.google/product/antigravity-cli"><img src="assets/badges/antigravity-plugin.svg" height="20" alt="Antigravity: plugin"></a> <a href="https://developers.openai.com/codex/"><img src="assets/badges/codex-plugin.svg" height="20" alt="Codex: plugin"></a> <a href="#install"><img src="assets/badges/dsh-plugin.svg" height="20" alt="DeepSeek Harness: plugin"></a><br>
-  <a href="https://claude.com/claude-code"><img src="assets/badges/claude-code-plugin.svg" height="20" alt="Claude Code: plugin"></a> <a href="#install"><img src="assets/badges/grok-plugin.svg" height="20" alt="Grok Build: plugin"></a><br>
-  <a href="#cospan-flow"><img src="assets/badges/cospan-flow.svg" height="20" alt="cospan-flow: workflow"></a> <a href="LICENSE"><img src="assets/badges/license-mit.svg" height="20" alt="license: MIT"></a>
+  <a href="https://claude.com/claude-code"><img src="assets/badges/claude-code-plugin.svg" height="20" alt="Claude Code: plugin"></a> <a href="#install"><img src="assets/badges/grok-plugin.svg" height="20" alt="Grok Build: plugin"></a>
 </p>
 
-**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, and Grok Build from one another.**
-A zero-dependency CLI, native host plugin, and stdio MCP server for background async delegation and programmable cross-harness workflows ([`cospan-flow`](#cospan-flow)). Pi Coding Agent (`pi`) is an additional delegation target for the CLI, MCP, and flows.
+**Unified orchestration across coding agents — call Codex, Claude Code, Antigravity, DeepSeek Harness, Grok Build, and Kiro CLI from one another.**
+A zero-dependency CLI, native host plugin, and stdio MCP server for background async delegation, programmable cross-harness workflows, and multi-agent automations ([`cospan-flow`](#cospan-flow)).
 
-[![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, and DeepSeek Harness](assets/design.png)](assets/design.svg)
+[![Cospan orchestration adapter connecting Antigravity, Codex, Claude Code, DeepSeek Harness, and Grok Build](assets/design.png)](assets/design.svg)
 
-<p align="center"><a href="#install"><b>Install</b></a> · <a href="#core-cujs"><b>Core CUJs</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#how-it-works"><b>How It Works</b></a> · <a href="#how-cospan-compares"><b>Compare</b></a> · <a href="#faq"><b>FAQ</b></a></p>
+<p align="center"><a href="#install"><b>Install</b></a> · <a href="#usage"><b>Usage</b></a> · <a href="#cospan-flow"><b>cospan-flow</b></a> · <a href="#how-it-works"><b>How It Works</b></a> · <a href="#how-cospan-compares"><b>Compare</b></a> · <a href="#faq"><b>FAQ</b></a></p>
 
-## 40s Demo
+## Demos
 
-https://github.com/user-attachments/assets/f51a33fc-486c-479c-95d5-3cf35a1aeab1
-
-## Why Cospan
-
-Frontier coding models perform best inside the native harnesses they were co-trained with—so the real unit of orchestration is **`Model × Harness`**, and different ecosystems bring distinct strengths: **Gemini 4 Carbon** (`agy`) for architecture and planning, **GPT-6.2-Sol** (`codex`) for deep bug-hunting review, **GPT-6.1-Terra** (`codex`) for live GUI and browser computer use, and **Claude** (`claude`) for frontend craft. Combining them unlocks massive leverage; humans can bridge harnesses manually with handoff prompts today, but orchestration belongs to the agents themselves.
-
-Inspired and battle-tested by [`agy-staff`](https://github.com/keli-wen/agy-staff), Cospan turns cross-harness delegation into an **async, progressively disclosed protocol** behind one unified adapter: your host dispatches peer `Model × Harness` units in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into reusable, host-agnostic workflows with [`cospan-flow`](#cospan-flow).
-
-![Why Cospan minimalist line-art diagram: moving from manual handoff ("You are the router") to Cospan ("Agents orchestrate peers") across Model × Harness units with async progressive disclosure](assets/why.png)
-
-## Core CUJs
-
-### Basic dispatch: one command, zero plumbing
-
-Invoke `/cospan-<harness>` (or `/cospan:<harness>` in Claude Code, `$cospan:<harness>` in Codex) and specify any target **model**, **reasoning effort**, or **timeout** right in your prompt:
-
-```text
-/cospan-codex Use sol (high effort, 20m timeout) to review src/webhook/ and flag real edge cases.
-```
-
-> [!TIP]
-> **Handled automatically under the hood (no need to manage this yourself):** Your host agent autonomously frames context (inline text or `--prompt-file`), launches a detached background session (`send`), monitors progress non-blockingly (`wait` / bounded `observe`, inspecting full trajectory logs only if needed), and collects the result—or resumes the same session (`continue`) for follow-up turns.
-
-### Unified live sidebar (`agy` & `dsh`)
-
-Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across all six targets, including Pi, with a two-tab **`Session | All`** view (cross-repo session tracking, pinned multi-root workspaces, lazy-loaded repo accordions, sibling Git worktrees), drilling into `cospan-flow` stage topologies and `refine` loops, and deleting finished history records in one view ([Install ↓](#install)):
-
-<p align="center">
-  <img src="assets/sidebar-extension.png" width="780" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh): unified Tasks list on the left and live cospan-flow stage topology with refine loops on the right">
-</p>
-
-### Cross-ecosystem workflows
-
-- <img src="assets/badges/cuj-parallel-review.svg" height="18" alt="Parallel Review"> **Fan out 2× Sol slice reviews from Carbon** _(Antigravity → 2× Codex)_ — Split deep code reviews across modules without blocking local tests; staggered async results merge cleanly on wakeup:
-
-  > `/cospan-codex` _"Fan out 2 `sol` reviews across `webhook/` and `retry/` for real bugs."_
-
-  ![Gemini 4 Carbon uses 2 GPT-6.2-Sol reviewers to audit webhook/ & retry/ in parallel without blocking](assets/cuj-carbon-sol.svg)
-
-- <img src="assets/badges/cuj-second-brain.svg" height="18" alt="Second Brain"> **Multi-turn Carbon second brain for Astra** _(Codex ⇄ Antigravity)_ — Stress-test migration plans against a second model family and follow up in the same session while staying unblocked locally:
-
-  > `$cospan:agy` _"Ask `carbon` to stress-test `docs/plan.md`, propose a cleaner route, and verify crash recovery."_
-
-  ![GPT-6.3-Astra consults Gemini 4 Carbon across 2 turns to stress-test docs/plan.md & verify crash safety](assets/cuj-astra-carbon.svg)
-
-- <img src="assets/badges/cuj-computer-use.svg" height="18" alt="Computer Use"> **Live browser & GUI testing via Terra** _(Claude Code → Codex)_ — Keep code and unit-test orchestration in **Claude Sonnet**, while **GPT-6.1-Terra** drives the live browser to catch layout bugs:
-
-  > `/cospan:codex` _"Have `terra` open the local app and walk through the checkout coupon flow."_
-
-  <img src="assets/cuj-claude-terra-en.gif" width="540" alt="Claude Sonnet uses GPT-6.1-Terra to drive the browser GUI, test SAVE20 at 375px, and catch a mobile CTA bug">
-
-<details>
-<summary>More workflows (quota offloading & multi-stage research pipeline)</summary>
-
-- <img src="assets/badges/cuj-fast-sidecars.svg" height="18" alt="Fast Sidecars"> **Offload repo scans & race checks to protect Fable quota** _(Claude Code → Antigravity + DeepSeek Harness)_ — Save scarce flagship context and quota by delegating repo surveys and concurrency checks simultaneously:
-
-  > _"Map auth token refresh with `hydrogen` and verify 401 race conditions with `v4.1-flash`."_
-
-  ![Claude Fable offloads auth mapping to Gemini 4 Hydrogen & race checks to DeepSeek V4.1 Flash in parallel](assets/cuj-fanout-sidecars.svg)
-
-- <img src="assets/badges/cuj-full-pipeline.svg" height="18" alt="Full Pipeline"> **End-to-end research & review pipeline from Carbon** _(Antigravity ⇄ Codex + ×N Antigravity)_ — Drive a full plan → gate → bulk experiment → final audit → fix pass loop across **Astra**, **Hydrogen ×N**, and **Sol**:
-
-  > _"Have `astra` review my spec, fan out `hydrogen` across all experiment configs, audit with `sol`, and send `sol`'s fixes back to `hydrogen` for one final pass."_
-
-  ![Carbon (host) plans with Astra, fans out Hydrogen ×N, audits via Sol, and passes fixes to Hydrogen](assets/cuj-research-pipeline.svg)
-
-</details>
-
-<a id="cospan-flow"></a>
-
-## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow
-
-Unlike vendor-locked workflows tied to a single coding app or proprietary DSL, `cospan-flow` is an open, cross-harness workflow layer: write a routine once in `<workspace>/.cospan/flows/<name>/flow.mjs` (default for repo-scoped workflows so prompts and pipelines live in git; global `~/.cospan/flows/` is reserved for personal repo-agnostic utilities, plain `.mjs` with native `.md` prompt imports and zero runtime dependencies), trigger it from any host, and compose across any `Model × Harness` using four primitives mapped to foundational [effective agent workflow patterns](https://www.anthropic.com/research/building-effective-agents):
-
-| Primitive                       | What it does                                                                                                                                                                                                                                                                               |
-| :------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`agent(spec, opts)`**         | **Prompt chaining, routing & sectioning** — stateless `Model × Harness` unit (`effort`, `readonly` / `noTools`, JSON `schema` self-repair, `{ cwd }`). `.run()` returns a resumable `Session` (`.continue()`, `.touches()`, `.diff`) composed with plain `await`, `if`, and `Promise.all`. |
-| **`synthesize(prompt, opts)`**  | **Parallelization (voting)** — runs diverse `agents` independently in parallel (`readonly` or `noTools`) without anchoring each other, then merges consensus and trade-offs via `synthesizer`.                                                                                             |
-| **`orchestrate(prompt, opts)`** | **Orchestrator-workers** — a central `lead` dynamically breaks down open-ended tasks at runtime, delegates `0..N` parallel subtasks across `workers`, and returns `lead`'s resumable `Session`.                                                                                            |
-| **`refine(session, opts)`**     | **Evaluator-optimizer** — iterative loop where `evaluator` (agent or JS fn) audits L0 git manifests and feeds rework back into the generator's `session` via `.continue()` until `pass` or P0 `blocked`.                                                                                   |
-
-> `/cospan-flow` _"Run `ship` to fix retry lock bounds (#20)."_
-
-![Animated cospan-flow demo: run .cospan/flows/ship/flow.mjs using orchestrate() and refine() across all 5 harnesses (Claude, Antigravity, DeepSeek, Grok, Codex) with a live stage flow profile on the left and a real-time sidebar flow tree on the right](assets/cuj-cospan-flow.svg)
-
-Your host agent runs the workflow detached out-of-process (or can author a new flow for you), keeps your context window clean, and profiles stage bottlenecks automatically (with optional PR-ready Mermaid traces via `trace.upsertIn(prBody)`).
-
-### Real workflows this repo runs on itself
-
-Cospan dogfoods two end-to-end dev tracks — [`.cospan/flows/dev-backend/flow.mjs`](.cospan/flows/dev-backend/flow.mjs) for core runtime/CLI work and [`.cospan/flows/dev-misc/flow.mjs`](.cospan/flows/dev-misc/flow.mjs) for sidebar UI/docs/mixed work — plus [`.cospan/flows/review/flow.mjs`](.cospan/flows/review/flow.mjs) for standalone read-only review + simplify:
-
-![Cospan's two live dev workflows: dev-backend (Core · Runtime) and dev-misc (UI · Docs · Mixed)](assets/flow-dev-cards.png)
-
-<details>
-<summary>Full example: end-to-end feature workflow composing all 4 primitives (<code>.cospan/flows/ship/flow.mjs</code>)</summary>
-
-```js
-import { agent, synthesize, orchestrate, refine } from 'cospan/flow';
-import specPrompt from './spec.md'; // colocated .md/.txt files import directly as UTF-8 strings
-
-const architect = agent('agy/gemini-4-carbon', { effort: 'high', readonly: true });
-const secAuditor = agent('codex/gpt-6.2-sol', { effort: 'high', readonly: true });
-const techLead = agent('agy/gemini-4-neon', { effort: 'high' });
-const moduleCoder = agent('agy/gemini-4-hydrogen', {
-  effort: 'high',
-  description: 'Implement scoped module edits and unit tests.',
-});
-
-export default async ({ prompt: taskPrompt }) => {
-  // 1. Parallelization (voting): unanchored multi-model analysis -> unified plan
-  const plan = await synthesize(`${specPrompt}\n\n${taskPrompt}`, {
-    agents: [architect, secAuditor],
-    synthesizer: architect,
-    stage: 'plan',
-  });
-
-  // 2. Orchestrator-workers: central lead dynamically delegates to workers -> resumable Session
-  let leadSession = await orchestrate(plan.text, {
-    lead: techLead,
-    workers: { coder: moduleCoder, explorer: architect },
-    stage: 'implement',
-  });
-
-  // 3. Evaluator-optimizer: iterative audit & rework over compact L0 git manifests
-  leadSession = await refine(leadSession, {
-    evaluator: secAuditor,
-    criteria: 'Follow REVIEW.md. Flag real bugs and race conditions only.',
-    maxRounds: 2,
-    stage: 'review',
-  });
-  if (leadSession.blocked) return leadSession; // halt only on true P0 blockers
-
-  // 4. Prompt chaining: resume the same lead session to run gates & summarize
-  return await leadSession.continue('Run full test gates and summarize the changes.', {
-    stage: 'verify',
-  });
-};
-```
-
-</details>
+|                                  Cospan Intro                                   |                                   Cospan Flow                                   |
+| :-----------------------------------------------------------------------------: | :-----------------------------------------------------------------------------: |
+| https://github.com/user-attachments/assets/0df70946-6467-4507-859d-d007cdb9e3b6 | https://github.com/user-attachments/assets/1c633698-f66d-41e5-807a-2e83a96768f0 |
+|                            [Delegate a task](#usage)                            |                         [Run a workflow](#cospan-flow)                          |
 
 ## Install
 
-Requires **Node.js `>= 20.6`** plus whichever coding agent CLIs you want to connect (`agy`, `claude`, `codex`, `dsh`, `grok`, `pi`).
+Requires **Node.js `>= 20.6`** and the CLI for each [harness](#harnesses) you want to use.
 
 > [!TIP]
 > <img src="assets/icons/cospan-pixel.svg" width="16" height="16" alt=""> **Recommended — For agents:** Paste this into any coding agent to let it detect your environment, install Cospan, and verify CLI contracts automatically:
@@ -221,35 +85,137 @@ grok plugin install cospan@cospan --trust
 
 Restart Claude Code, Codex, or Grok Build afterwards so the plugin loads.
 
+**Oh My Pi (`omp` 19.4.9+)**
+
+```bash
+omp plugin install cospan
+```
+
+Start a new session to load the extension, Skills and MCP server automatically. Use `/subagents` to track Cospan jobs.
+
 </details>
 
 <details>
 <summary>Upgrading & diagnostics</summary>
 
+- **CLI (`npm`)**: `npm install -g cospan@latest && cospan doctor --check`
 - **Antigravity (`agy`)**: `git -C ~/.cospan/repo pull --ff-only && node ~/.cospan/repo/bin/cospan.mjs install --host agy`
 - **Claude Code (`claude`)**: `claude plugin marketplace update cospan && claude plugin update cospan@cospan`
 - **OpenAI Codex (`codex`)**: `codex plugin marketplace upgrade && codex plugin add cospan@cospan`
 - **DeepSeek Harness (`dsh`)**: `dsh plugin --profile desktop add 'github:keli-wen/cospan#<tag-or-commit>'`
 - **Grok Build (`grok`)**: `grok plugin update cospan`
+- **Oh My Pi (`omp`)**: `omp plugin upgrade cospan`, then restart omp and run `node ~/.omp/plugins/node_modules/cospan/bin/cospan.mjs doctor --check`. For a linked checkout, update the checkout instead.
 
 Claude Code and Codex cache plugins by version and require a restart after upgrading. Run `node <cospan-repo>/bin/cospan.mjs doctor --check` (zero tokens) at any time to verify installed CLI binaries and flag contracts; see [docs/INSTALL_FOR_AGENTS.md](docs/INSTALL_FOR_AGENTS.md) for cache-refresh and Windows notes.
 
 </details>
 
+## Why Cospan
+
+Frontier coding models perform best inside the native harnesses they were co-trained with—their own tool loops, repo search, sandboxes, and browser/GUI runtimes—making **`Model × Harness`** the real unit of orchestration rather than a raw API endpoint. No single ecosystem wins every job: different pairs excel at long-horizon architecture and planning, adversarial bug-hunting review, live browser computer use, frontend craft, or fast low-cost repo exploration ([Harnesses](#harnesses)). Combining them compounds leverage; humans can bridge terminal tabs manually with handoff prompts, but orchestration belongs to the agents themselves.
+
+Inspired by <a href="https://claude.dev/blog/unhobbling-agent-harnesses/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/badges/ref-unhobbling-dark.svg"><img src="assets/badges/ref-unhobbling-light.svg" height="20" align="absmiddle" alt="Unhobbling agent harnesses"></picture></a>, Cospan deliberately does **zero single-harness optimization**—tool loops, editing primitives, and prompt tuning age fast as models advance and belong upstream inside each native CLI. Building on [`agy-staff`](https://github.com/keli-wen/agy-staff), Cospan focuses strictly on **async, progressively disclosed coordination across `Model × Harness` peers**: your host dispatches peers in the background, stays unblocked with a clean context window, and pulls live status or full execution traces only when needed. Reach for `/cospan-<harness>` for ad-hoc dispatches, or codify recurring multi-step loops into reusable, host-agnostic workflows with [`cospan-flow`](#cospan-flow).
+
+![Why Cospan minimalist line-art diagram: moving from manual handoff ("You are the router") to Cospan ("Agents orchestrate peers") across Model × Harness units with async progressive disclosure](assets/why.png)
+
+<a id="core-cujs"></a>
+
+## Usage
+
+Invoke `/cospan-<harness>` (`/cospan:<harness>` in Claude Code and Grok Build, `$cospan:<harness>` in Codex) with any target **model**, **reasoning effort**, or **timeout**—your host agent launches detached background sessions (`send` / `wait` / bounded `observe`) and resumes follow-up turns (`continue`) automatically.
+
+### Unified live sidebar (`agy` & `dsh`)
+
+Installing on **Antigravity (`agy`)** or **DeepSeek Harness (`dsh`)** adds the unified Cospan sidebar panel—tracking live background runs across harnesses with a two-tab **`Session | All`** view (cross-repo session tracking, pinned multi-root workspaces, lazy-loaded repo accordions, sibling Git worktrees), adjustable `Auto`–`150%` reading scale, drilling into `cospan-flow` stage topologies and `refine` loops, and deleting finished history records in one view ([Install ↑](#install)):
+
+<p align="center">
+  <img src="assets/sidebar-extension.png" width="780" alt="Unified Cospan sidebar panel inside Antigravity (agy) and DeepSeek Harness (dsh): unified Tasks list on the left and live cospan-flow stage topology with refine loops on the right">
+</p>
+
+### Cross-ecosystem workflows
+
+- <img src="assets/badges/cuj-parallel-review.svg" height="18" alt="Parallel Review"> **Parallel slice review without blocking your host** _(Antigravity → 2× Codex)_ — Fan out independent `codex` (`sol`) harness sessions across modules while `agy` (`carbon`) keeps running local tests; staggered async findings merge cleanly on wakeup:
+
+  ```text
+  /cospan-codex Fan out 2 sol reviews across webhook/ and retry/ for real bugs.
+  ```
+
+  <p><img src="assets/cuj-carbon-sol.svg" width="580" alt="Antigravity (carbon) dispatches /cospan-codex in the Composer UI, then stays unblocked running local vitest while Cospan fans out 2 parallel Codex (sol) harness terminals across webhook/ and retry/ and merges both summaries on wakeup"></p>
+
+- <img src="assets/badges/cuj-second-brain.svg" height="18" alt="Second Brain"> **Multi-turn architectural second brain** _(Codex ⇄ Antigravity)_ — Spar with a peer `agy` (`carbon`) harness across follow-up turns in the same persistent session (`send` → `continue`) to stress-test a design and verify edge cases without losing context:
+
+  ```text
+  $cospan:agy Ask carbon to stress-test docs/plan.md, propose a cleaner route, and verify crash recovery.
+  ```
+
+  <p><img src="assets/cuj-astra-carbon.svg" width="580" alt="Codex (astra) dispatches $cospan:agy in the Composer UI, then spars with Antigravity (carbon) as a persistent Second Brain across Turn 1 (send) and Turn 2 (continue) in the same session (#c92f) while staying unblocked"></p>
+
+- <img src="assets/badges/cuj-computer-use.svg" height="18" alt="Computer Use"> **Live browser & GUI testing via a computer-use harness** _(Claude Code → Codex)_ — Keep code edits and unit tests in `claude` (`sonnet`), while `codex` (`terra`) drives a real browser viewport to catch interactive layout bugs:
+
+  ```text
+  /cospan:codex Have terra open the local app and walk through the checkout coupon flow.
+  ```
+
+  <p><img src="assets/cuj-claude-terra-en.gif" width="540" alt="Claude Code (sonnet) delegates live browser GUI testing to Codex (terra) at 375px mobile width to catch a checkout CTA bug"></p>
+
+- <img src="assets/badges/cuj-automation.svg" height="18" alt="Automation"> **Unattended scheduled multi-harness automation** _(Scheduler → `cospan-flow`)_ — Point any built-in harness automation, `cron`, or CI schedule at a [`cospan-flow`](#cospan-flow) pipeline to audit, auto-fix, and cross-verify overnight across independent ecosystems with zero-token idle gating:
+
+  ```text
+  Set up a nightly 02:00 AM audit with /cospan-flow nightly-audit
+  ```
+
+  <p><img src="assets/cuj-flow-automation.svg" width="580" alt="Schedule a nightly 02:00 AM audit with /cospan-flow nightly-audit in the Composer UI, then watch the 02:00 AM clock trigger wake up Flow · nightly-audit across Claude (opus), Antigravity (neon), DeepSeek (flash), Grok (build), and Codex (sol)"></p>
+
+_Need fast, low-cost scouts to protect flagship quota? Fan out repo scans and race checks across `agy` (`helium`), `dsh` (`flash`), or `grok` (`fast`) in one prompt._
+
+<a id="cospan-flow"></a>
+
+## <img src="assets/icons/cospan-flow.svg" width="22" height="22" alt=""> cospan-flow: Workflows &amp; Automation
+
+Save a routine in `.cospan/flows/<name>/flow.mjs` and run it from your coding agent, terminal, or scheduler. This repository’s [`review` flow](.cospan/flows/review/flow.mjs) checks for bugs and suggests simplifications in parallel, without editing files. Use `--param` to change the reviewer for one run.
+
+```sh
+cospan flow list
+cospan flow info review
+cospan flow review --param reviewer=codex/astra --prompt "Review the working tree" --wait
+```
+
+![A lead delegates work to several agents, then a reviewer checks the changes and sends fixes back to the lead](assets/cuj-cospan-flow.svg)
+
+Build your own flow with four [workflow patterns](https://www.anthropic.com/research/building-effective-agents).
+
+| Primitive     | What it does                                                                                  |
+| :------------ | :-------------------------------------------------------------------------------------------- |
+| `agent`       | Pairs a harness with a model. Start a session with `.run()` and follow up with `.continue()`. |
+| `synthesize`  | Combines independent, read-only analyses into one answer.                                     |
+| `orchestrate` | Lets a lead split the task and delegate work as needed.                                       |
+| `refine`      | Asks the original author to address review findings in the same session.                      |
+
+[Browse working flows](.cospan/flows/) · [Flow authoring guide](skills/flow/SKILL.md) · [Resume a flow](skills/flow/SKILL.md#resume-a-flow)
+
 ## Harnesses
 
-| Harness                      | Ecosystem                   | Invocation                     | Built-in model shortcuts                                       |
-| ---------------------------- | --------------------------- | ------------------------------ | -------------------------------------------------------------- |
-| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*`                    | `neon`, `carbon`, `hydrogen`, `opus`, `sonnet`                 |
-| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*`                    | `sol`, `terra`, `astra`, `luna`                                |
-| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*`                    | `sonnet`, `opus`, `haiku`, `fable`                             |
-| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*`                    | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` |
-| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*`                    | `build`, `fast`                                                |
-| **Pi Coding Agent** (`pi`)   | Pi · multi-provider         | Target only (CLI / MCP / flow) | `inherit` (defer to Pi model & thinking settings)              |
+| Harness                      | Ecosystem                   | Invocation  | Built-in model shortcuts                                       | Reasoning efforts                                                                           |
+| ---------------------------- | --------------------------- | ----------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **Antigravity** (`agy`)      | Google · Gemini & Claude    | `/cospan-*` | `neon`, `carbon`, `helium`, `hydrogen`, `opus`, `sonnet`       | `low`, `medium`, `high`, `xhigh` (`neon` / `helium` / `hydrogen`)                           |
+| **Codex** (`codex`)          | OpenAI · GPT                | `$cospan:*` | `sol`, `terra`, `astra`, `luna`                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent` (`astra`) |
+| **Claude Code** (`claude`)   | Anthropic · Claude          | `/cospan:*` | `sonnet`, `opus`, `haiku`, `fable`                             | `low`, `medium`, `high`, `xhigh`, `max`                                                     |
+| **DeepSeek Harness** (`dsh`) | DeepSeek & custom providers | `/cospan-*` | `v4.1-flash` / `flash`, `v4-pro` / `pro`, `<provider>/<model>` | `off`, `low`, `high`, `max`                                                                 |
+| **Grok Build** (`grok`)      | xAI · Grok                  | `/cospan:*` | `build`, `fast`                                                | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`                                  |
 
-_More harnesses are on the way—Cospan's driver layer is designed to plug in additional coding agent CLIs cleanly._
+_CLI `--to`, MCP `to`, and `cospan/flow` `agent(...)` accept every registered target ID regardless of skill placement._
 
-> **Prompt-only turns (`--no-tools` / `no_tools: true`)** disable tools and MCP servers for Claude Code and Pi. Choose either this mode or `--readonly`. Claude Code reports an error if enterprise-managed policy rejects `--strict-mcp-config`. In `cospan-flow`, configure the agent with `{ noTools: true }` to keep the mode across `synthesize()`, `refine()`, and `.continue()`.
+### Additional harnesses (`delegate`)
+
+**Supported targets** · [Kiro CLI](skills/delegate/references/kiro.md) (`kiro`), [Pi Coding Agent](skills/delegate/references/pi.md) (`pi`)
+
+The core harnesses above each have a dedicated skill and receive regular compatibility checks. [Additional harnesses](skills/delegate/SKILL.md) share one `delegate` skill. Name the harness in your request, and the agent loads only its guide for setup, models, permissions, and session resume.
+
+In Codex, try `$cospan:delegate Ask Kiro to review my changes`. In Antigravity, start the same request with `/cospan-delegate`.
+
+If you add a CLI after running `cospan install`, rerun the same install command and restart your host to refresh the skill list.
+
+We maintain additional harnesses on a best-effort basis. If a CLI stops working, [open an issue](https://github.com/keli-wen/cospan/issues/new?template=bug_report.yml) with your OS, host, CLI version, binary source from `cospan doctor --check`, and minimal steps to reproduce. Remove private paths and secrets first. To add a CLI, follow the [harness integration checklist](CONTRIBUTING.md#adding-a-new-target-harness).
 
 ## How It Works
 
@@ -261,12 +227,12 @@ Full peer stream logs live out-of-tree under `~/.cospan/trajectories/` so your r
 
 ## How Cospan Compares
 
-| Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                   |
-| :--------------------------------------------- | :------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to calling a single peer from one host (e.g., Claude Code → Codex). Cospan is **symmetric across all 5 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
-| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.     |
-| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.  |
-| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.  |
+| Approach                                       | Representative Tools                         | Core Difference from Cospan                                                                                                                                                                                                 |
+| :--------------------------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **One-way bridge plugins**                     | `openai/codex-plugin-cc`, `agy-staff`        | Scoped to a single target direction (e.g., Claude Code → Codex, or hosts → Antigravity). Cospan is **symmetric across all 5 harnesses**, adding batch `WaitAll`, unified worktree sidebars, and programmable `cospan-flow`. |
+| **Centralized agent workbenches**              | T3 Code, Orca, Multica, AgentsRoom           | Standalone desktop ADEs or web boards where humans switch sessions in a new UI. Cospan is a **decentralized plugin & CLI**: stay in your primary client and let your host agent dispatch peers on demand.                   |
+| **API proxies & model routers**                | `claude-code-router`, `9router`, CLIProxyAPI | Swap raw model APIs behind one client shell, losing native tool loops and client-only capabilities. Cospan invokes official native headless CLIs locally, preserving full **`Model × Harness`** co-training.                |
+| **Manual Git worktrees & copy-paste handoffs** | Shell scripts, manual terminal tabs          | Humans manually copy prompts, watch runs, and relay diffs. Cospan automates non-blocking background runs (`send`/`wait`), bounded `<= 8 KiB` snapshots (`observe`), and multi-stage `cospan-flow` pipelines.                |
 
 _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approaches](https://lastwhisper.dev/en/zen-of-harness-engineering/cospan-intro/#appendix-comparison-with-related-approaches)._
 
@@ -276,19 +242,23 @@ _For a deeper trade-off breakdown, see [Appendix: Comparison with Related Approa
 
 Yes. Cospan supports bidirectional, peer-to-peer delegation across **Antigravity (`agy`)**, **OpenAI Codex (`codex`)**, **Claude Code (`claude`)**, **DeepSeek Harness (`dsh`)**, and **Grok Build (`grok`)** via native host slash commands (`/cospan:codex` in Claude Code, `$cospan:claude` or `$cospan:agy` in Codex, `/cospan-*` in Antigravity and DSH) and its stdio MCP server.
 
+### How is Cospan different from OpenAI's Codex plugin for Claude Code (`codex-plugin-cc`)?
+
+`openai/codex-plugin-cc` is a focused single-direction integration for delegating reviews and background tasks from Claude Code to Codex. Cospan generalizes delegation **bidirectionally across all five harnesses** (including Codex → Claude Code, Antigravity, DeepSeek Harness, and Grok Build) and adds programmable multi-agent `.mjs` workflows (`cospan-flow`) plus a shared cross-worktree sidebar.
+
 ### How do I orchestrate Claude Code, Codex, and Antigravity together in one workflow?
 
-Use `/cospan-<harness>` for ad-hoc background dispatches, or save recurring multi-step pipelines in `.cospan/flows/<name>/flow.mjs` with `cospan/flow` (`agent`, `synthesize`, `orchestrate`, `refine`) and trigger them from any host via `/cospan-flow`.
+Run a [shared workflow](#cospan-flow) with `/cospan-flow` in Antigravity or DSH, `/cospan:flow` in Claude Code or Grok Build, or `$cospan:flow` in Codex.
 
 ### Does Cospan require a new IDE, API keys, or reverse proxies?
 
-No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`, `pi`), reusing your existing subscriptions without proxying credentials.
+No. Cospan runs locally as a pure ESM Node.js CLI, native plugin, and MCP server on top of the official CLIs you already authenticate (`agy`, `codex`, `claude`, `dsh`, `grok`), reusing your existing subscriptions without proxying credentials.
 
 ### Why does Cospan use a different CLI version than my terminal?
 
 Desktop apps and terminals can have different `PATH` settings. Unless you set an override or pin a CLI, Cospan uses the first match on the host’s `PATH`. It won’t switch to a newer desktop copy automatically, since that copy may use a different account or configuration.
 
-Run `cospan doctor --check` in the affected environment to see the selected path, version, and source. For Codex, compare it with `command -v codex` on macOS/Linux or `where.exe codex` on Windows. Set `CODEX_BIN` to the full path you want, or [pin it in `targets.json`](docs/INSTALL_FOR_AGENTS.md#3-verification--optional-smoke-test). If a model is unavailable, update the selected CLI and check that the signed-in account has access.
+Run `cospan doctor --check` in the affected environment to see the selected path, version, and source. For Codex, compare it with `command -v codex` on macOS/Linux or `where.exe codex` on Windows. Set `CODEX_BIN` to the full path you want, or [pin it in `targets.json`](docs/CONFIG.md#wrong-cli-or-unavailable-model). If a model is unavailable, update the selected CLI and check that the signed-in account has access.
 
 ### How does Cospan avoid bloating my main context window?
 
@@ -296,7 +266,9 @@ Detached background workers write raw event streams out-of-tree under `~/.cospan
 
 ## Roadmap
 
+- [ ] **Adaptive cross-harness teams (`cospan-swarm`)** — Zero-config multi-agent collaboration (`/cospan-swarm`) where specialist `Model × Harness` roles emerge dynamically from an open-ended goal and coordinate over a shared task and message board.
 - [ ] **Cross-machine peer delegation over SSH** — Fire-and-collect async task handoff across machines (LAN / Tailscale) via short-lived SSH, keeping remote credentials and execution isolated without long-lived connections.
+- [ ] **Empirical orchestration benchmark** — Reproducible evaluation suite measuring where cross-harness orchestration (`synthesize`, `orchestrate`, `refine`, and cross-family pairings) delivers real quality, latency, and cost gains over single-harness baselines, building on [`agy-staff` Bench v1](https://lastwhisper.dev/en/zen-of-harness-engineering/agy-staff-bench-v1/).
 
 ## References and License
 

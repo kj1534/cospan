@@ -282,18 +282,29 @@
       const { state, t } = this.board;
 
       const tr = t();
-      const readOnly = Boolean(job.readonly || job.no_tools);
-      const sig = JSON.stringify([readOnly, job.worktree_name, state.lang]);
+      const origin = job.origin_flow_id;
+      const linked = origin && this.board.actions.topItem(origin)?.target === 'flow';
+      const sig = JSON.stringify([job.readonly, job.worktree_name, state.lang, origin, linked]);
       if (detailRec.chipsSig === sig) return;
       detailRec.chipsSig = sig;
       detailRec.chips.textContent = '';
       // The model is already on the row above; the strip only adds what the row cannot show.
-      if (readOnly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
+      if (job.readonly) detailRec.chips.appendChild(el('span', 'cospan-meta-chip', tr.readOnly));
       if (job.worktree_name) {
         const wt = el('span', 'cospan-meta-chip is-worktree cospan-mono');
         wt.title = job.workspace_root || job.worktree_name;
         wt.append(svgNode(VEC.branch), el('span', '', job.worktree_name));
         detailRec.chips.appendChild(wt);
+      }
+      if (origin) {
+        const label = `${this.board.L().origin} · ${origin}`;
+        const chip = el(linked ? 'button' : 'span', 'cospan-meta-chip is-session', label);
+        chip.title = label;
+        if (linked) {
+          chip.type = 'button';
+          chip.addEventListener('click', () => this.board.page.openPage(origin));
+        }
+        detailRec.chips.appendChild(chip);
       }
       detailRec.chips.hidden = detailRec.chips.children.length === 0;
     }
@@ -308,9 +319,9 @@
       const qualify = cwd && (cwd !== primary || state.pinned.length !== 1);
       if (canInsert()) {
         const where = qualify ? ` in workspace ${JSON.stringify(cwd)}` : '';
-        return trace
-          ? `/cospan-flow Inspect trace for ${job.id}${where} `
-          : `/cospan-${job.target || 'agy'} Continue task ${job.id}${where}: `;
+        if (trace) return `/cospan-flow Inspect trace for ${job.id}${where} `;
+        const skill = job.shared_skill ? `delegate ${job.target}` : job.target || 'agy';
+        return `/cospan-${skill} Continue task ${job.id}${where}: `;
       }
       const windows = /^(?:[a-z]:[\\/]|\\\\|\/\/)/iu.test(cwd || state.workspace);
       // PowerShell recognizes typographic apostrophes as string delimiters too.
@@ -332,7 +343,7 @@
       const { state, t, canDelete } = this.board;
 
       const tr = t();
-      const isRunning = job.status === 'running';
+      const canCancel = job.can_cancel || job.status === 'running';
       const nextMetaSig = JSON.stringify([job.id, Boolean(job.caller_match), state.lang]);
       if (detailRec.metaSig !== nextMetaSig) {
         detailRec.metaSig = nextMetaSig;
@@ -345,7 +356,7 @@
         detailRec.meta.appendChild(idChip);
       }
 
-      const showCancel = isRunning && !opts.inFlow;
+      const showCancel = canCancel && !opts.inFlow;
       detailRec.cancelBtn.hidden = !showCancel;
       if (showCancel) {
         const isCanceling = state.canceling.has(job.id);
@@ -364,7 +375,7 @@
         }
       }
 
-      const showDelete = !isRunning && !opts.inFlow && canDelete();
+      const showDelete = !canCancel && !opts.inFlow && canDelete();
       detailRec.deleteBtn.hidden = !showDelete;
       if (showDelete) {
         const isDeleting = state.deleting.has(job.id);
@@ -390,13 +401,13 @@
         }
       }
 
-      this.updateContinueButton(detailRec, job, isRunning);
+      this.updateContinueButton(detailRec, job, canCancel);
     }
 
-    updateContinueButton(detailRec, job, isRunning) {
+    updateContinueButton(detailRec, job, canCancel) {
       const { state, t, canInsert } = this.board;
       const tr = t();
-      detailRec.contBtn.hidden = isRunning;
+      detailRec.contBtn.hidden = canCancel;
       const insert = canInsert();
       const contKey = `cont:${job.id}`;
       const contCopied = state.copiedKeys.has(contKey);

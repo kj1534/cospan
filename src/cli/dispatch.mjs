@@ -1,25 +1,31 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
-import { assertNoToolsSupported, getDriver } from '../runtime/drivers/index.mjs';
+import { getHarness, listActiveTargetIds } from '../runtime/harnesses/index.mjs';
+import { getTargetSpec } from '../runtime/targets/catalog.mjs';
 import { buildSpawnCommand, resolveTargetBinary } from '../runtime/targets/registry.mjs';
 import { buildTargetEnv } from '../runtime/targets/spawn-env.mjs';
-import { loadEffectiveConfig, resolveEffectivePermissions } from '../runtime/targets/config.mjs';
+import {
+  loadEffectiveConfig,
+  loadGlobalTargetEnv,
+  resolveEffectivePermissions,
+} from '../runtime/targets/config.mjs';
 import { DEFAULT_ASK_TIMEOUT, die, durationToMs } from '../runtime/jobs/contract.mjs';
 import {
   pickExplicitPermission,
   readTaskPrompt,
+  validateOutputPath,
   validatePermissionsFlags,
   validateSendTimeout,
-  validateToolAccessFlags,
 } from './args.mjs';
-import { formatCliFailure } from '../runtime/jobs/diagnostics.mjs';
 import {
-  jobAccessLabel,
+  liveJobOutcome,
   liveJobStatus,
   loadState,
+  reconciledWorkerAlive,
   repoRoot,
   resolveJob,
 } from '../runtime/jobs/store.mjs';
+import { emitDeliverable, formatCliFailure } from '../runtime/jobs/diagnostics.mjs';
 import { launchDetachedJob } from '../runtime/jobs/worker.mjs';
 import { processTable, stopExecution } from '../runtime/jobs/process-tree.mjs';
 import { consumeCachedUpdateNotice, triggerBackgroundUpdateCheck } from './update-check.mjs';
@@ -35,14 +41,15 @@ function validateWaitFlags(opts) {
   if (opts.wait && opts.json) {
     die('cannot combine `--wait` and `--json`');
   }
+  validateOutputPath(opts.output);
 }
 
-async function waitForLaunchedJob(record, { root, timeout, detail }) {
+async function waitForLaunchedJob(record, { root, timeout, detail, outputPath = null }) {
   process.stderr.write(`[cospan] job ${record.id} started (${detail})\n`);
   // Keep the command alive past the worker's hard timeout so hard_timeout -> attention (exit 5)
   // finishes recording before the command exits (prevents Windows Job Object premature reaping).
   const budget = durationToMs(timeout) + WAIT_TEARDOWN_GRACE_MS;
-  return waitForSingleJob(record.id, { root, budget, cancelOnSignal: true });
+  return waitForSingleJob(record.id, { root, budget, cancelOnSignal: true, outputPath });
 }
 
 function maybeEmitUpdateNotice(config) {
@@ -52,11 +59,9 @@ function maybeEmitUpdateNotice(config) {
 }
 
 export async function cmdSend(opts) {
-  if (!opts.to) die('`send` requires `--to <agy|codex|claude|dsh|grok|pi>`');
+  if (!opts.to) die(`\`send\` requires \`--to <${listActiveTargetIds().join('|')}>\``);
   validatePermissionsFlags(opts);
-  validateToolAccessFlags(opts);
   validateWaitFlags(opts);
-  if (opts.noTools) assertNoToolsSupported(getDriver(opts.to));
   const prompt = readTaskPrompt(opts);
   const timeout = validateSendTimeout(opts.timeout);
   const root = repoRoot(process.cwd());
@@ -70,7 +75,6 @@ export async function cmdSend(opts) {
     target: opts.to,
     prompt,
     readonly: Boolean(opts.readonly),
-    noTools: Boolean(opts.noTools),
     permissions,
     explicitConfigPath: opts.config,
     raw: Boolean(opts.raw),
@@ -80,14 +84,19 @@ export async function cmdSend(opts) {
     cwd: process.cwd(),
   });
 
-  const access = jobAccessLabel(record);
+  const access = record.readonly ? 'readonly' : 'writable';
   const summary =
     `target=${record.target}, access=${access}, permissions=${record.permissions}, ` +
     `model=${record.model || 'default'}` +
     (record.effort ? `, effort=${record.effort}` : '');
 
   if (opts.wait) {
-    return waitForLaunchedJob(record, { root, timeout, detail: summary });
+    return waitForLaunchedJob(record, {
+      root,
+      timeout,
+      detail: summary,
+      outputPath: opts.output || null,
+    });
   }
 
   if (opts.json) {
@@ -97,7 +106,6 @@ export async function cmdSend(opts) {
         target: record.target,
         status: record.status,
         readonly: record.readonly,
-        ...(record.no_tools ? { no_tools: true } : {}),
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
@@ -157,20 +165,20 @@ async function stopForegroundTree(child, killSignal, initialRows = null) {
   }
 }
 
-function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeoutMs }) {
+function runForegroundChild(spawnCmd, { cwd, env, stdinText, targetId, timeout, timeoutMs }) {
   return new Promise((resolve) => {
     const hasStdin = stdinText !== null && stdinText !== undefined;
     let child;
     try {
       child = spawn(spawnCmd.cmd, spawnCmd.args, {
         cwd,
-        env: buildTargetEnv(process.env),
+        env,
         stdio: [hasStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         windowsHide: true,
         windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
       });
     } catch (err) {
-      resolve({ failure: { message: `failed to launch ${driverId}: ${err.message}`, code: 1 } });
+      resolve({ failure: { message: `failed to launch ${targetId}: ${err.message}`, code: 1 } });
       return;
     }
 
@@ -231,7 +239,7 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
     };
 
     child.once('error', (err) => {
-      fail(`failed to launch ${driverId}: ${err.message}`, 1, { killSignal: null });
+      fail(`failed to launch ${targetId}: ${err.message}`, 1, { killSignal: null });
     });
 
     child.once('exit', (code, signal) => {
@@ -272,20 +280,22 @@ function runForegroundChild(spawnCmd, { cwd, stdinText, driverId, timeout, timeo
   });
 }
 
-async function executeForegroundAsk(driver, binary, inv, options) {
+async function executeForegroundAsk(adapter, binary, inv, options) {
   const { workspace, timeout, timeoutMs, permissions } = options;
-  const spawnCmd = buildSpawnCommand(binary, inv.args);
+  const env = buildTargetEnv(process.env, null, process.platform, loadGlobalTargetEnv(adapter.id));
+  const spawnCmd = buildSpawnCommand(binary, inv.args, process.platform, env);
   const res = await runForegroundChild(spawnCmd, {
     cwd: inv.cwd || workspace,
+    env,
     stdinText: inv.stdinText,
-    driverId: driver.id,
+    targetId: adapter.id,
     timeout,
     timeoutMs,
   });
   if (res.failure) die(res.failure.message, res.failure.code);
   let parsed;
   try {
-    parsed = driver.parseForegroundOutput({
+    parsed = adapter.parseForegroundOutput({
       stdout: res.stdout,
       stderr: res.stderr,
       exitCode: res.exitCode,
@@ -294,7 +304,7 @@ async function executeForegroundAsk(driver, binary, inv, options) {
   } catch (err) {
     die(
       formatCliFailure(err.message, binary, {
-        driver,
+        adapter,
         native: err.native,
         permissions,
         stderr: res.stderr,
@@ -305,21 +315,20 @@ async function executeForegroundAsk(driver, binary, inv, options) {
     const detail = res.stdinError
       ? res.stdinError.message
       : 'stdin did not finish writing before exit';
-    die(`failed to write prompt to ${driver.id}: ${detail}`);
+    die(`failed to write prompt to ${adapter.id}: ${detail}`);
   }
   return parsed;
 }
 
 export async function cmdAsk(opts) {
-  if (!opts.to) die('`ask` requires `--to <agy|codex|claude|dsh|grok|pi>`');
+  if (!opts.to) die(`\`ask\` requires \`--to <${listActiveTargetIds().join('|')}>\``);
   validatePermissionsFlags(opts);
-  validateToolAccessFlags(opts);
-  const driver = getDriver(opts.to);
-  if (opts.noTools) assertNoToolsSupported(driver);
-  const binary = resolveTargetBinary(driver.id);
+  validateOutputPath(opts.output);
+  const adapter = getHarness(opts.to);
+  const binary = resolveTargetBinary(adapter.id);
   if (!binary) {
-    const hint = driver.installHint || '';
-    die(`target CLI "${driver.id}" is not installed or not found on PATH.\n${hint}`);
+    const hint = adapter.installHint || '';
+    die(`target CLI "${adapter.id}" is not installed or not found on PATH.\n${hint}`);
   }
   const prompt = readTaskPrompt(opts);
   const timeout = opts.timeout || DEFAULT_ASK_TIMEOUT;
@@ -331,40 +340,38 @@ export async function cmdAsk(opts) {
     workspaceRoot: workspace,
     explicitConfigPath: opts.config,
   });
-  const permissions = resolveEffectivePermissions(config, driver.id, {
+  const permissions = resolveEffectivePermissions(config, adapter.id, {
     restricted: Boolean(opts.restricted),
     unrestricted: Boolean(opts.unrestricted),
   });
-  const resolvedCfg = driver.resolveConfig({
+  const resolvedCfg = adapter.resolveConfig({
     kind: 'ask',
     model: opts.model,
     effort: opts.effort,
     config,
   });
-  const inv = driver.buildInvocation({
+  const inv = adapter.buildInvocation({
     kind: 'ask',
     prompt,
     model: resolvedCfg.model,
     effort: resolvedCfg.effort,
     timeout,
     workspace,
-    readonly: !opts.noTools,
-    noTools: Boolean(opts.noTools),
+    readonly: true,
     permissions,
   });
 
   const t0 = Date.now();
   const options = { workspace, timeout, timeoutMs, permissions };
-  const parsed = await executeForegroundAsk(driver, binary, inv, options);
+  const parsed = await executeForegroundAsk(adapter, binary, inv, options);
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
   maybeEmitUpdateNotice(config);
   process.stderr.write(
-    `[cospan] ask target=${driver.id} model=${resolvedCfg.model || 'default'}` +
+    `[cospan] ask target=${adapter.id} model=${resolvedCfg.model || 'default'}` +
       (resolvedCfg.effort ? ` effort=${resolvedCfg.effort}` : '') +
-      (opts.noTools ? ' access=no-tools' : '') +
       ` permissions=${permissions} duration=${elapsed}s\n`
   );
-  process.stdout.write((parsed.response || '').trimEnd() + '\n');
+  emitDeliverable((parsed.response || '').trimEnd() + '\n', opts.output || null);
 }
 
 function resolveContinuationSourceJob(opts, root) {
@@ -401,22 +408,24 @@ function resolveExistingJobCwd(job, fallbackRoot, explicitCwd = null) {
   return targetCwd;
 }
 
-function resolveToolAccess(opts, prior) {
-  if (opts.noTools) return { readonly: false, noTools: true };
-  if (opts.readonly) return { readonly: true, noTools: false };
-  if (opts.writable) return { readonly: false, noTools: false };
-  return { readonly: Boolean(prior.readonly), noTools: Boolean(prior.no_tools) };
+function requireSettledSource(job) {
+  const outcome = liveJobOutcome(job);
+  if (outcome.status === 'running' || reconciledWorkerAlive(job, outcome)) {
+    die(`job ${job.id} is still running — wait for it or run \`cospan cancel ${job.id}\` first`);
+  }
 }
 
 export async function cmdContinue(opts) {
   validatePermissionsFlags(opts);
-  validateToolAccessFlags(opts);
   validateWaitFlags(opts);
   const root = repoRoot();
   const { job: prev, root: jobRoot } = resolveContinuationSourceJob(opts, root);
-  if (opts.noTools) assertNoToolsSupported(getDriver(prev.target));
-  if (liveJobStatus(prev) === 'running') {
-    die(`job ${prev.id} is still running — wait for it or cancel it before continuing`);
+  requireSettledSource(prev);
+  if (getTargetSpec(prev.target)?.resume?.supported === false) {
+    die(
+      `target "${prev.target}" does not support session continuation ` +
+        `(use \`restart ${prev.id}\` instead)`
+    );
   }
   if (!prev.conversation_id) {
     die(
@@ -435,7 +444,7 @@ export async function cmdContinue(opts) {
   const record = launchDetachedJob({
     target: prev.target,
     prompt,
-    ...resolveToolAccess(opts, prev),
+    readonly: opts.readonly !== undefined ? Boolean(opts.readonly) : Boolean(prev.readonly),
     permissions: pickExplicitPermission(opts, prev.permissions || null),
     explicitConfigPath: opts.config,
     raw: opts.raw !== undefined ? Boolean(opts.raw) : Boolean(prev.raw),
@@ -445,12 +454,18 @@ export async function cmdContinue(opts) {
     timeout,
     conversationId: prev.conversation_id,
     continuedFrom: prev.id,
+    originFlowId: prev.flow_id || prev.origin_flow_id,
     cwd: targetCwd,
   });
 
   const detail = `continuing ${prev.id} on ${record.target}, session=${record.conversation_id}`;
   if (opts.wait) {
-    return waitForLaunchedJob(record, { root: repoRoot(targetCwd), timeout, detail });
+    return waitForLaunchedJob(record, {
+      root: repoRoot(targetCwd),
+      timeout,
+      detail,
+      outputPath: opts.output || null,
+    });
   }
 
   if (opts.json) {
@@ -458,11 +473,11 @@ export async function cmdContinue(opts) {
       JSON.stringify({
         job_id: record.id,
         continued_from: prev.id,
+        ...(record.origin_flow_id ? { origin_flow_id: record.origin_flow_id } : {}),
         conversation_id: record.conversation_id,
         target: record.target,
         status: record.status,
         readonly: record.readonly,
-        ...(record.no_tools ? { no_tools: true } : {}),
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
@@ -478,34 +493,31 @@ export async function cmdContinue(opts) {
 
 export async function cmdRestart(opts) {
   validatePermissionsFlags(opts);
-  validateToolAccessFlags(opts);
   validateWaitFlags(opts);
   const prevId = opts._[0] || opts.id;
   if (!prevId) die('`restart` requires `<job-id>`');
   const root = repoRoot();
   const { job: prev, root: jobRoot } = resolveJob(prevId, root);
+  requireSettledSource(prev);
   if (prev.target === 'flow') {
     const rawTarget = String(prev.flow_specifier || prev.model || '<flow-name>');
     const flowTarget = /\s/u.test(rawTarget) ? JSON.stringify(rawTarget) : rawTarget;
     die(
       `cannot \`restart\` flow job ${prev.id}; ` +
-        `rerun with \`cospan flow ${flowTarget} --prompt "..."\``
+        `resume with \`cospan flow continue ${prev.id}\` or start a new run with ` +
+        `\`cospan flow ${flowTarget} --prompt "..."\``
     );
-  }
-  if (liveJobStatus(prev) === 'running') {
-    die(`job ${prev.id} is still running — cancel it before restarting`);
   }
   if (!prev.spec_file || !fs.existsSync(prev.spec_file)) {
     die(`job ${prev.id} has no stored spec_file to restart`);
   }
   const spec = JSON.parse(fs.readFileSync(prev.spec_file, 'utf8'));
-  if (opts.noTools) assertNoToolsSupported(getDriver(spec.target));
   const targetCwd = resolveExistingJobCwd(prev, jobRoot, spec.cwd);
   const timeout = validateSendTimeout(opts.timeout || spec.timeout);
   const record = launchDetachedJob({
     target: spec.target,
     prompt: spec.prompt,
-    ...resolveToolAccess(opts, spec),
+    readonly: spec.readonly,
     permissions: pickExplicitPermission(opts, spec.permissions || null),
     explicitConfigPath: opts.config,
     raw: spec.raw,
@@ -521,6 +533,7 @@ export async function cmdRestart(opts) {
       root: repoRoot(targetCwd),
       timeout,
       detail: `restarted ${prev.id} on ${record.target}`,
+      outputPath: opts.output || null,
     });
   }
   process.stdout.write(

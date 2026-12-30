@@ -1,6 +1,6 @@
 import { die, JOB_EXIT_CODES } from './contract.mjs';
 import { writeSettledJobResponse } from './diagnostics.mjs';
-import { jobAccessFields, liveJobOutcome, loadState, lookupJob } from './store.mjs';
+import { liveJobOutcome, loadState, lookupJob } from './store.mjs';
 import { bytes, excerpt } from '../observation.mjs';
 import { readTextRetry } from './state-lock.mjs';
 
@@ -61,7 +61,7 @@ function summarizeBatchJob(job, status) {
   const base = {
     job_id: job.id,
     target: job.target,
-    ...jobAccessFields(job),
+    readonly: Boolean(job.readonly),
     status,
     started_at: job.started_at || null,
   };
@@ -76,10 +76,13 @@ function summarizeBatchJob(job, status) {
   }
   const final = readJsonSafe(job.result_file ? `${job.result_file}.status.json` : null);
   const finishedAt = job.finished_at || final?.finished_at || null;
-  const endMs = Date.parse(finishedAt || '') || Date.now();
+  const finished = Date.parse(finishedAt);
+  const endMs = Number.isFinite(finished) ? finished : Date.now();
+  const reason = job.reason || final?.reason;
   return {
     ...base,
-    ...(job.reason ? { reason: job.reason } : {}),
+    ...(reason ? { reason } : {}),
+    ...(job.error ? { error: job.error } : {}),
     finished_at: finishedAt,
     elapsed_seconds: computeElapsedSeconds(job.started_at, endMs),
   };
@@ -101,8 +104,6 @@ export function boundBatchRunningSummary(summary) {
     out.jobs = out.jobs.map((j) => ({
       job_id: excerpt(j.job_id || '', 128).text,
       target: excerpt(j.target || '', 32).text,
-      readonly: j.readonly,
-      no_tools: j.no_tools,
       status: j.status,
     }));
   }
@@ -174,7 +175,7 @@ function readBatchEntries(ids, rootsById, defaultRoot, missingMessage) {
     }
     if (!job) die(missingMessage(id));
     const outcome = liveJobOutcome(job);
-    if (outcome.reason) job = { ...job, ...outcome };
+    if (outcome.status !== 'running') job = { ...job, ...outcome };
     return { id, job, status: outcome.status };
   });
 }

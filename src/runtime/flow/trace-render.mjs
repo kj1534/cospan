@@ -120,7 +120,9 @@ export function normalizeStep(raw) {
   const stage = String(raw.stage || 'step');
   return {
     stage,
-    group: stageGroupName(stage),
+    group: raw.resumeStage ? `${stage} → ${raw.resumeStage}` : stageGroupName(stage),
+    ...(raw.resumeStage ? { resumeStage: raw.resumeStage } : {}),
+    ...(Number.isInteger(raw.checkpointIndex) ? { checkpointIndex: raw.checkpointIndex } : {}),
     groupId: raw.groupId ? String(raw.groupId) : null,
     role: raw.role || null,
     target: raw.target || null,
@@ -199,7 +201,51 @@ function groupContiguousSteps(steps) {
   return buckets.map((b) => buildGroupStats(b.name, b.steps));
 }
 
-function buildConclusion(groups, stepCount, totalFixes) {
+// A retry can reuse completed siblings on either side of the failed checkpoint.
+// Only prior steps whose checkpoint (or stage group for legacy traces) ran again are superseded.
+export function supersededStepIndices(steps) {
+  const superseded = new Set();
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (!step.resumeStage) continue;
+    const rerunIndices = new Set();
+    const rerunGroups = new Set();
+    for (let j = i + 1; j < steps.length && !steps[j].resumeStage; j++) {
+      if (Number.isInteger(steps[j].checkpointIndex)) rerunIndices.add(steps[j].checkpointIndex);
+      rerunGroups.add(steps[j].group || stageGroupName(steps[j].stage));
+    }
+    for (let k = 0; k < i; k++) {
+      const prior = steps[k];
+      if (prior.resumeStage) continue;
+      const hasIndex =
+        Number.isInteger(prior.checkpointIndex) && Number.isInteger(step.checkpointIndex);
+      const priorGroup = prior.group || stageGroupName(prior.stage);
+      const match = hasIndex
+        ? rerunIndices.has(prior.checkpointIndex)
+        : priorGroup === step.resumeStage && rerunGroups.has(priorGroup);
+      if (match) superseded.add(k);
+    }
+  }
+  return superseded;
+}
+
+function activeTraceSteps(steps) {
+  const superseded = supersededStepIndices(steps);
+  return steps.filter((step, index) => !step.resumeStage && !superseded.has(index));
+}
+
+// Filter before grouping because adjacent agent calls can share a stage name.
+function unresolvedGroups(steps, groups) {
+  if (steps.some((step) => step.resumeStage)) {
+    groups = groupContiguousSteps(activeTraceSteps(steps));
+  }
+  return groups.filter(
+    (g) => g.finalVerdict === 'blocked' || g.finalVerdict === 'revise' || g.failed
+  );
+}
+
+function buildConclusion(groups, steps, totalFixes) {
+  const stepCount = steps.length;
   if (!groups.length) return 'No recorded flow steps.';
   const [top, second = null] = [...groups].sort((a, b) => b.durationMs - a.durationMs);
   const topSpan = `${formatDuration(top.durationMs)} (${top.sharePct}%)`;
@@ -219,9 +265,7 @@ function buildConclusion(groups, stepCount, totalFixes) {
     totalFixes > 0 ? `, ${totalFixes} fix ${totalFixes === 1 ? 'loop' : 'loops'}` : '';
   line += `. Total: ${stepCount} ${stepUnit}${loopNote}.`;
 
-  const flagged = groups.filter(
-    (g) => g.finalVerdict === 'blocked' || g.finalVerdict === 'revise' || g.failed
-  );
+  const flagged = unresolvedGroups(steps, groups);
   if (flagged.length) {
     const tags = flagged.map(
       (g) => `${g.name} (${g.finalVerdict ? g.finalVerdict.toUpperCase() : 'FAILED'})`
@@ -252,7 +296,7 @@ export function summarizeTrace(traceData) {
     totalFixes,
     groups,
     steps,
-    conclusion: buildConclusion(groups, steps.length, totalFixes),
+    conclusion: buildConclusion(groups, steps, totalFixes),
   };
 }
 

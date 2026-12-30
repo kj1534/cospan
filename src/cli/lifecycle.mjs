@@ -1,3 +1,4 @@
+import { validateOutputPath } from './args.mjs';
 import { collectUniqueWaitIds, waitForBatchJobs } from '../runtime/jobs/batch-wait.mjs';
 import {
   DEFAULT_WAIT_TIMEOUT,
@@ -10,7 +11,6 @@ import { fileExistsRetry } from '../runtime/jobs/state-lock.mjs';
 import {
   findJob,
   liveJobOutcome,
-  jobAccessLabel,
   liveJobStatus,
   loadState,
   lookupJob,
@@ -25,6 +25,7 @@ import {
   cancelJobTree,
   hasRunningDescendants,
   listRunningDescendants,
+  readCancellationOutcome,
   terminateVerifiedWorker,
 } from '../runtime/jobs/tree.mjs';
 
@@ -58,7 +59,7 @@ function attachSignalCancel(jobId, getRoot) {
 
 export async function waitForSingleJob(
   initialId,
-  { root = repoRoot(), budget, cancelOnSignal = false } = {}
+  { root = repoRoot(), budget, cancelOnSignal = false, outputPath = null } = {}
 ) {
   let jobRoot = root;
   const findTarget = (lookupId) => {
@@ -96,7 +97,7 @@ export async function waitForSingleJob(
         }
       }
     }
-    return renderJobResponse(job, { root: jobRoot });
+    return renderJobResponse(job, { root: jobRoot, outputPath });
   } finally {
     sig?.detach();
   }
@@ -104,6 +105,10 @@ export async function waitForSingleJob(
 
 export async function cmdWait(opts) {
   const ids = collectUniqueWaitIds(opts);
+  if (opts.output !== undefined && ids.length > 1) {
+    die('--output is only supported when waiting on a single job');
+  }
+  validateOutputPath(opts.output);
   const timeout = opts.timeout || DEFAULT_WAIT_TIMEOUT;
   const budget = durationToMs(timeout);
   if (!Number.isFinite(budget) || budget < 0)
@@ -113,7 +118,11 @@ export async function cmdWait(opts) {
   if (ids.length > 1) {
     return waitForBatchJobs(ids, { root: jobRoot, budget });
   }
-  return waitForSingleJob(ids[0] || null, { root: jobRoot, budget });
+  return waitForSingleJob(ids[0] || null, {
+    root: jobRoot,
+    budget,
+    outputPath: opts.output || null,
+  });
 }
 
 export function cmdObserve(opts) {
@@ -123,6 +132,7 @@ export function cmdObserve(opts) {
 }
 
 export function cmdResult(opts) {
+  validateOutputPath(opts.output);
   const root = repoRoot();
   const id = opts._[0] || opts.id || null;
   let jobRoot = root;
@@ -149,7 +159,7 @@ export function cmdResult(opts) {
   if (!fileExistsRetry(job.result_file)) {
     die(`job ${job.id} (${job.status}) has no stored result. Log: ${job.log_file}`);
   }
-  renderJobResponse(job, { root: jobRoot });
+  renderJobResponse(job, { root: jobRoot, outputPath: opts.output || null });
   process.exitCode = job.status === 'attention' ? 5 : 0;
 }
 
@@ -176,7 +186,7 @@ export function cmdStatus(opts) {
   }
   process.stdout.write('id | target | access | status | started | finished\n');
   for (const j of jobs.slice(-20)) {
-    const access = jobAccessLabel(j);
+    const access = j.readonly ? 'readonly' : 'writable';
     const finished = j.finished_at || '-';
     process.stdout.write(
       `${j.id} | ${j.target} | ${access} | ${j.status} | ${j.started_at} | ${finished}\n`
@@ -193,12 +203,12 @@ async function waitForCancelTreeSettlement(id, targetRoot, rootChanged) {
       lastDescError = descRes.failed.map((e) => `${e.id}: ${e.error}`).join('; ');
     }
     const current = findJob(id, targetRoot);
-    const status = liveJobStatus(current);
+    const { status, worker_reconciled: reconciled } = readCancellationOutcome(current, targetRoot);
     const rootSettled = rootChanged
-      ? status === 'canceled' && !workerAlive(current)
+      ? reconciled || (status === 'canceled' && !workerAlive(current))
       : status !== 'running';
-    if (rootSettled && !hasRunningDescendants(id, targetRoot)) return { ok: true };
-    if (rootChanged && status !== 'running' && status !== 'canceled') {
+    if (rootSettled && !hasRunningDescendants(id, targetRoot)) return status;
+    if (rootChanged && !reconciled && status !== 'running' && status !== 'canceled') {
       die(
         `Cancellation requested, but job transitioned to ${status}; ` +
           `inspect \`cospan observe ${id}\`.`
@@ -235,9 +245,11 @@ export async function cmdCancel(opts) {
     process.stdout.write(`Job ${id} is not running (status: ${res.status}).\n`);
     return;
   }
-  await waitForCancelTreeSettlement(id, targetRoot, res.changed);
+  const status = await waitForCancelTreeSettlement(id, targetRoot, res.changed);
   const note = res.changed
-    ? `Canceled job ${id} (pid ${res.job.pid}).`
+    ? status === 'canceled'
+      ? `Canceled job ${id} (pid ${res.job.pid}).`
+      : `Job ${id} is ${status}.`
     : `Canceled running descendants of job ${id} (job status: ${res.status}).`;
   process.stdout.write(`${note}\n`);
 }

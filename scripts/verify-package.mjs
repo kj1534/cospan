@@ -35,22 +35,78 @@ const run = (cmd, args, cwd = temp) =>
 const npm = (args, cwd) =>
   run(process.execPath, [process.env.npm_execpath, '--offline', ...args], cwd);
 
-function pack() {
-  const stage = path.join(temp, 'stage');
+function packageReadme() {
   const raw = `https://raw.githubusercontent.com/keli-wen/cospan/v${version}/assets/`;
+  const repo = 'https://github.com/keli-wen/cospan';
+  // Inline Markdown links/images and quoted HTML attributes in the repository README.
+  const links = /(\]\(\s*|\b(?:href|src|srcset)\s*=\s*["'])([^\s"')]+)/gi;
+  const body = fs
+    .readFileSync('README.md', 'utf8')
+    .replace(links, (match, prefix, url) => {
+      if (/^(?:[a-z][\w+.-]*:|[/#?])/i.test(url)) return match;
+      const relative = url.replace(/^\.\//, '');
+      if (relative.startsWith('assets/')) return prefix + raw + relative.slice('assets/'.length);
+      const [file] = relative.split(/[?#]/, 1);
+      const view = file.endsWith('/') ? 'tree' : 'blob';
+      return `${prefix}${repo}/${view}/v${version}/${relative}`;
+    })
+    .replace(
+      /^> \[!(TIP|NOTE|IMPORTANT|WARNING|CAUTION)\][ \t]*$/gm,
+      (_, kind) => `> **${kind[0]}${kind.slice(1).toLowerCase()}:**`
+    )
+    // npm renders the demo table without GitHub's inline video players.
+    .replace(
+      /(\|[ \t]*)(https:\/\/github\.com\/user-attachments\/assets\/[\da-f-]+)(?=[ \t]*\|)/g,
+      '$1[▶ Watch demo]($2)'
+    );
+  for (const asset of [
+    'logo/cospan.svg',
+    'badges/npm-cospan.svg',
+    'badges/cuj-automation.svg',
+    'badges/ref-unhobbling-light.svg',
+    'badges/ref-unhobbling-dark.svg',
+    'cuj-carbon-sol.svg',
+    'cuj-astra-carbon.svg',
+    'cuj-flow-automation.svg',
+    'cuj-cospan-flow.svg',
+  ]) {
+    assert.ok(body.includes(raw + asset), asset);
+  }
+  assert.doesNotMatch(body, /^> \[!(?:TIP|NOTE|IMPORTANT|WARNING|CAUTION)\]/m);
+  const demos = body.match(
+    /\[▶ Watch demo\]\(https:\/\/github\.com\/user-attachments\/assets\/[\da-f-]+\)/g
+  );
+  assert.equal(new Set(demos).size, 2, 'Expected distinct Intro and Flow video links');
+  for (const [, , url] of body.matchAll(links)) assert.match(url, /^(?:https:\/\/|#)/);
+  return body;
+}
+
+function pack() {
+  // npm automatically includes README.* files, so pack only from the allowlisted stage.
+  const stage = path.join(temp, 'stage');
   for (const file of ['package.json', ...files]) {
     const target = path.join(stage, file);
-    if (file.startsWith('README')) {
-      const body = fs.readFileSync(file, 'utf8').replace(/(src="|\]\()assets\//g, `$1${raw}`);
-      assert.ok(body.includes(`${raw}logo/cospan.svg`));
-      fs.writeFileSync(target, body);
-    } else fs.cpSync(file, target, { recursive: true });
+    if (file === 'README.md') fs.writeFileSync(target, packageReadme());
+    else fs.cpSync(file, target, { recursive: true });
   }
   const [pkg] = JSON.parse(npm(['pack', '--json', '--pack-destination', dest], stage));
   assert.equal(pkg.id, `cospan@${version}`);
   const paths = pkg.files.map((f) => f.path);
+  assert.ok(paths.includes('README.md'));
+  assert.ok(!paths.includes('README.zh-CN.md'));
   assert.ok(!paths.some((p) => /^(tests|scripts|node_modules)\/|\.gif$/.test(p)));
-  const required = ['.mcp.json', 'src/mcp/cospan-mcp.mjs', 'skills/flow/SKILL.md', 'dsh/client.js'];
+  const required = [
+    '.mcp.json',
+    'src/mcp/cospan-mcp.mjs',
+    'src/hosts/adapters/omp/index.mjs',
+    'skills/flow/SKILL.md',
+    'skills/delegate/SKILL.md',
+    'skills/delegate/references/kiro.md',
+    'src/runtime/harnesses/kiro.mjs',
+    'skills/delegate/references/pi.md',
+    'src/runtime/harnesses/pi.mjs',
+    'dsh/client.js',
+  ];
   for (const file of required) assert.ok(paths.includes(file), file);
   return path.join(dest, pkg.filename);
 }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readTextRetry, replaceFile } from '../file-io.mjs';
+import { getTargetSpec, listActiveTargetSpecs, TARGET_CATALOG } from './catalog.mjs';
 import { targetsFilePath } from './config.mjs';
 
 export function loadTargets() {
@@ -33,79 +34,6 @@ export function saveTargets(targets) {
   }
 }
 
-const CANDIDATE_SPECS = {
-  agy: {
-    envVar: 'AGY_BIN',
-    binName: 'agy',
-    phase: 1,
-    winProgramSubpath: ['Antigravity', 'bin', 'agy'],
-    posixFallbacks: (home) => [
-      path.join(home, '.local', 'bin', 'agy'),
-      '/opt/homebrew/bin/agy',
-      '/usr/local/bin/agy',
-    ],
-  },
-  codex: {
-    envVar: 'CODEX_BIN',
-    binName: 'codex',
-    phase: 1,
-    winProgramSubpath: ['Codex', 'bin', 'codex'],
-    posixFallbacks: (home) => [
-      '/opt/homebrew/bin/codex',
-      path.join(home, '.local', 'bin', 'codex'),
-      '/usr/local/bin/codex',
-      '/Applications/Codex.app/Contents/Resources/codex',
-      '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-    ],
-  },
-  claude: {
-    envVar: 'CLAUDE_BIN',
-    binName: 'claude',
-    phase: 1,
-    winProgramSubpath: ['claude', 'bin', 'claude'],
-    posixFallbacks: (home) => [
-      '/opt/homebrew/bin/claude',
-      path.join(home, '.local', 'bin', 'claude'),
-      '/usr/local/bin/claude',
-    ],
-  },
-  dsh: {
-    envVar: 'DSH_BIN',
-    binName: 'dsh',
-    phase: 1,
-    winProgramSubpath: ['DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin', 'dsh'],
-    posixFallbacks: (home) => [
-      path.join(home, '.local', 'bin', 'dsh'),
-      '/opt/homebrew/bin/dsh',
-      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
-    ],
-  },
-  grok: {
-    envVar: 'GROK_BIN',
-    binName: 'grok',
-    phase: 1,
-    winProgramSubpath: ['Grok', 'bin', 'grok'],
-    winFallbacks: (home) => [path.join(home, '.grok', 'bin', 'grok')],
-    posixFallbacks: (home) => [
-      path.join(home, '.grok', 'bin', 'grok'),
-      path.join(home, '.local', 'bin', 'grok'),
-      '/opt/homebrew/bin/grok',
-      '/usr/local/bin/grok',
-    ],
-  },
-  pi: {
-    envVar: 'PI_BIN',
-    binName: 'pi',
-    phase: 1,
-    posixFallbacks: (home) => [
-      path.join(home, '.local', 'bin', 'pi'),
-      '/opt/homebrew/bin/pi',
-      '/usr/local/bin/pi',
-      path.join(home, '.npm-global', 'bin', 'pi'),
-    ],
-  },
-};
-
 function isExecutableFile(filePath, { allowNodeScript = true, platform = process.platform } = {}) {
   if (typeof filePath !== 'string' || !filePath) return false;
   try {
@@ -118,11 +46,15 @@ function isExecutableFile(filePath, { allowNodeScript = true, platform = process
   }
 }
 
-function resolveWithExts(stem, platform = process.platform) {
-  const exts = platform === 'win32' ? ['.exe', '.cmd', '.bat'] : [''];
+function resolveWithExts(
+  stem,
+  platform,
+  exts = platform === 'win32' ? ['.exe', '.cmd', '.bat'] : [''],
+  accept
+) {
   for (const ext of exts) {
     const full = stem + ext;
-    if (isExecutableFile(full, { platform })) return full;
+    if (isExecutableFile(full, { platform }) && (accept?.(full) ?? true)) return full;
   }
   return null;
 }
@@ -134,58 +66,74 @@ function envValue(env, key, platform) {
   return name && env[name];
 }
 
-function whichBinary(binName, env = process.env, platform = process.platform) {
+function whichBinary(binName, env, platform, exts, accept) {
   const pathEnv = envValue(env, 'PATH', platform) ?? '';
   const windows = platform === 'win32';
   for (const rawDir of pathEnv.split(windows ? ';' : ':')) {
     const dir = (windows ? rawDir.trim() : rawDir).replace(/^"|"$/g, '');
     if (!dir) continue;
-    const found = resolveWithExts(path.resolve(dir, binName), platform);
+    const found = resolveWithExts(path.resolve(dir, binName), platform, exts, accept);
     if (found) return found;
   }
   return null;
 }
 
-function fallbackCandidates(spec, platform, env) {
+function fallbackCandidates(discovery, platform, env) {
   const home =
     envValue(env, platform === 'win32' ? 'USERPROFILE' : 'HOME', platform) || os.homedir();
-  if (platform !== 'win32') return spec.posixFallbacks(home);
+  const getEnv = (key) => envValue(env, key, platform);
+  if (platform !== 'win32') {
+    return discovery.posixFallbacks?.(home, { getEnv }) ?? [];
+  }
   const appData = envValue(env, 'APPDATA', platform) || path.join(home, 'AppData', 'Roaming');
   const localAppData =
     envValue(env, 'LOCALAPPDATA', platform) || path.join(home, 'AppData', 'Local');
   return [
-    ...(spec.winFallbacks ? spec.winFallbacks(home) : []),
-    path.join(appData, 'npm', spec.binName),
-    path.join(home, '.local', 'bin', spec.binName),
-    ...(spec.winProgramSubpath
-      ? [path.join(localAppData, 'Programs', ...spec.winProgramSubpath)]
+    ...(discovery.winFallbacks?.(home, { appData, localAppData, getEnv }) ?? []),
+    path.join(appData, 'npm', discovery.binName),
+    path.join(home, '.local', 'bin', discovery.binName),
+    ...(discovery.winProgramSubpath
+      ? [path.join(localAppData, 'Programs', ...discovery.winProgramSubpath)]
       : []),
   ];
 }
 
-export function resolveTarget(id, { env = process.env, platform = process.platform } = {}) {
+export function resolveTarget(
+  id,
+  { env = process.env, platform = process.platform, catalog = TARGET_CATALOG } = {}
+) {
   const missing = { binary: null, selection: null };
-  if (!Object.hasOwn(CANDIDATE_SPECS, id)) return missing;
-  const spec = CANDIDATE_SPECS[id];
-  const override = envValue(env, spec.envVar, platform);
+  const targetSpec = getTargetSpec(id, catalog);
+  if (!targetSpec?.discovery) return missing;
+  const { discovery } = targetSpec;
+  const override = discovery.envVar ? envValue(env, discovery.envVar, platform) : undefined;
   if (override) return { binary: override, selection: 'env' };
 
-  const saved = loadTargets()?.[id];
+  const saved = loadTargets()?.[targetSpec.id];
   if (saved?.pinned === true && isExecutableFile(saved.binary, { platform })) {
     return { binary: saved.binary, selection: 'pinned' };
   }
-  const fromPath = whichBinary(spec.binName, env, platform);
+  return resolveAutomaticTarget(targetSpec, saved, env, platform) ?? missing;
+}
+
+function resolveAutomaticTarget({ id, discovery }, saved, env, platform) {
+  const accept = id === 'pi' && platform === 'win32' ? isAutomaticPiCandidate : undefined;
+  const fromPath = whichBinary(discovery.binName, env, platform, undefined, accept);
   if (fromPath) return { binary: fromPath, selection: 'path' };
 
-  for (const stem of fallbackCandidates(spec, platform, env)) {
-    const binary = resolveWithExts(stem, platform);
+  for (const stem of fallbackCandidates(discovery, platform, env)) {
+    const binary = resolveWithExts(stem, platform, undefined, accept);
     if (binary) return { binary, selection: 'fallback' };
   }
   // GUI hosts may not inherit a shell's version-manager PATH.
-  if (saved?.pinned !== true && isExecutableFile(saved?.binary, { platform })) {
+  if (
+    saved?.pinned !== true &&
+    isExecutableFile(saved?.binary, { platform }) &&
+    (accept?.(saved.binary) ?? true)
+  ) {
     return { binary: saved.binary, selection: 'remembered' };
   }
-  return missing;
+  return null;
 }
 
 export function resolveTargetBinary(id) {
@@ -238,6 +186,27 @@ const CMD_SHIM_LAYOUTS = [
   compileShimLayout([...SHIM_PROG_SETUP, SHIM_PROG_EXEC, 'goto :eof', ...SHIM_FIND_DP0]),
 ];
 
+// Whole-file match for the official install.ps1 launcher, including its optional Node setup.
+const PI_MANAGED_SHIM = compileShimLayout([
+  '@?setlocal',
+  'SET "node=node"',
+  String.raw`(?:IF EXIST "%LOCALAPPDATA%\\pi-node\\current\\node\.exe" ` +
+    String.raw`SET "node=%LOCALAPPDATA%\\pi-node\\current\\node\.exe"\n)?` +
+    String.raw`"%node%" "%~dp0(pi-launcher\.js)" %\*`,
+  'SET "pi_exit_code=%ERRORLEVEL%"',
+  String.raw`IF "%pi_exit_code%"=="9009" \(`,
+  String.raw`IF "%node%"=="node" \(`,
+  String.raw`"%SystemRoot%\\System32\\where\.exe" /Q node`,
+  'IF ERRORLEVEL 1 GOTO node_missing',
+  String.raw`\) ELSE IF NOT EXIST "%node%" GOTO node_missing`,
+  String.raw`\)`,
+  'EXIT /B %pi_exit_code%',
+  ':node_missing',
+  String.raw`ECHO Pi could not find Node\.js\. Install Node\.js [\d.]+ or newer, ` +
+    String.raw`or rerun the installer at https://pi\.dev\. 1>&2`,
+  'EXIT /B %pi_exit_code%',
+]);
+
 // `allowDirect` admits pinned interpreters (`#!/usr/bin/node`) for Windows shim targets;
 // POSIX keeps those with the OS so `PATH`-resolved node stays authoritative.
 function hasNodeShebang(file, { allowDirect = false } = {}) {
@@ -269,8 +238,7 @@ function hasNodeShebang(file, { allowDirect = false } = {}) {
   }
 }
 
-// Returns the Node script a plain cmd-shim launches, or null to keep using cmd.exe.
-function unwrapNodeCmdShim(binary) {
+function readCmdShim(binary) {
   let fd;
   try {
     fd = fs.openSync(binary, 'r');
@@ -279,19 +247,74 @@ function unwrapNodeCmdShim(binary) {
     // Only trust complete shims: a truncated read could hide later commands.
     if (bytes === buf.length) return null;
     const lines = buf.subarray(0, bytes).toString('utf8').split(/\r?\n/);
-    const shim = lines.map((line) => line.trim()).filter(Boolean);
-    const layout = CMD_SHIM_LAYOUTS.reduce((hit, re) => hit ?? re.exec(shim.join('\n')), null);
-    if (!layout) return null;
-    const scriptPath = path.resolve(path.dirname(binary), layout[1].replaceAll('\\', '/'));
-    if (!fs.statSync(scriptPath).isFile()) return null;
-    const ext = path.extname(scriptPath);
-    if (/\.(?:mjs|cjs|js)$/i.test(ext)) return scriptPath;
-    return ext === '' && hasNodeShebang(scriptPath, { allowDirect: true }) ? scriptPath : null;
+    return lines
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('\n');
   } catch {
     return null;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
+}
+
+function isPiCmd(binary) {
+  return path.basename(binary).toLowerCase() === 'pi.cmd';
+}
+
+function isAutomaticPiCandidate(binary) {
+  if (!isPiCmd(binary)) return true;
+  const shim = readCmdShim(binary);
+  if (shim === null) return false;
+  return (
+    !PI_MANAGED_SHIM.test(shim) ||
+    isExecutableFile(path.resolve(path.dirname(binary), 'pi-launcher.js'), { platform: 'win32' })
+  );
+}
+
+// Resolve known Node launcher layouts. Leave custom batch control flow to cmd.exe.
+function unwrapNodeCmdShim(binary, platform, env) {
+  const shim = readCmdShim(binary);
+  if (!shim) return null;
+  const isWindowsPi = platform === 'win32' && isPiCmd(binary);
+  const managed = isWindowsPi ? PI_MANAGED_SHIM.exec(shim) : null;
+  if (managed) {
+    const script = path.resolve(path.dirname(binary), managed[1]);
+    return isExecutableFile(script, { platform })
+      ? { script, node: resolveManagedPiNode(shim, env) }
+      : null;
+  }
+  try {
+    const layout = CMD_SHIM_LAYOUTS.reduce((hit, re) => hit ?? re.exec(shim), null);
+    if (!layout) return null;
+    const scriptPath = path.resolve(path.dirname(binary), layout[1].replaceAll('\\', '/'));
+    if (!fs.statSync(scriptPath).isFile()) return null;
+    const ext = path.extname(scriptPath);
+    const isNodeScript =
+      /\.(?:mjs|cjs|js)$/i.test(ext) ||
+      (ext === '' && hasNodeShebang(scriptPath, { allowDirect: true }));
+    if (!isNodeScript) return null;
+    const node = isWindowsPi
+      ? resolvePiNode(env, path.resolve(path.dirname(binary), 'node.exe'))
+      : process.execPath;
+    return { script: scriptPath, node };
+  } catch {
+    return null;
+  }
+}
+
+function resolveManagedPiNode(shim, env) {
+  const appData = envValue(env, 'LOCALAPPDATA', 'win32');
+  const standalone =
+    appData && /^IF EXIST "%LOCALAPPDATA%/im.test(shim)
+      ? path.join(appData, 'pi-node', 'current', 'node.exe')
+      : null;
+  return resolvePiNode(env, standalone);
+}
+
+function resolvePiNode(env, preferred) {
+  if (isExecutableFile(preferred, { platform: 'win32' })) return preferred;
+  return whichBinary('node', env, 'win32', ['.exe']) || process.execPath;
 }
 
 function quoteCmdArg(value) {
@@ -307,11 +330,11 @@ export function buildSpawnCommand(binary, args, platform = process.platform, env
     return { cmd: process.execPath, args: [binary, ...args], windowsVerbatimArguments: false };
   }
   if (/\.(cmd|bat)$/i.test(binary)) {
-    const scriptPath = unwrapNodeCmdShim(binary);
-    if (scriptPath) {
+    const launcher = unwrapNodeCmdShim(binary, platform, env);
+    if (launcher) {
       return {
-        cmd: process.execPath,
-        args: [scriptPath, ...args],
+        cmd: launcher.node,
+        args: [launcher.script, ...args],
         windowsVerbatimArguments: false,
       };
     }
@@ -344,7 +367,6 @@ export function probeTargetVersion(binary) {
     const r = spawnSync(spawnCmd.cmd, spawnCmd.args, {
       encoding: 'utf8',
       timeout: 3000,
-      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       windowsVerbatimArguments: Boolean(spawnCmd.windowsVerbatimArguments),
     });
@@ -356,15 +378,19 @@ export function probeTargetVersion(binary) {
   }
 }
 
-export function discoverAllTargets() {
+export function discoverAllTargets({
+  catalog = TARGET_CATALOG,
+  env = process.env,
+  platform = process.platform,
+} = {}) {
   const result = {};
-  for (const [id, spec] of Object.entries(CANDIDATE_SPECS)) {
-    const { binary, selection } = resolveTarget(id);
-    const installed = !!binary && isExecutableFile(binary);
-    result[id] = {
-      id,
-      phase: spec.phase,
-      driverReady: spec.phase === 1,
+  for (const spec of listActiveTargetSpecs(catalog)) {
+    const { binary, selection } = resolveTarget(spec.id, { env, platform, catalog });
+    const installed = !!binary && isExecutableFile(binary, { platform });
+    result[spec.id] = {
+      id: spec.id,
+      support: spec.support,
+      skill: spec.skill,
       installed,
       selection,
       binary: installed ? binary : null,

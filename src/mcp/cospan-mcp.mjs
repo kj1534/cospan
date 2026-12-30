@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { MCP_INSTRUCTIONS } from './targets-metadata.mjs';
 import { callTool, TOOLS } from './tools.mjs';
 
 const SELF_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,7 @@ function resolvePackageVersion() {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
     if (typeof pkg?.version === 'string' && pkg.version.trim()) return pkg.version.trim();
   } catch {}
-  return '0.2.5';
+  return '0.3.0';
 }
 
 const COSPAN_BIN = resolveCospanBin();
@@ -81,11 +82,7 @@ const RPC_METHODS = {
       protocolVersion: negotiated,
       capabilities: { tools: {} },
       serverInfo: { name: 'cospan', version: COSPAN_VERSION },
-      instructions:
-        'Use cospan_send + cospan_wait (always passing your workspace `cwd`) to delegate tasks ' +
-        'to external headless harnesses (`agy`, `codex`, `claude`, `dsh`, `grok`, `pi`), or ' +
-        'cospan_flow + cospan_wait to run programmable cross-harness workflows, and collect ' +
-        'results cleanly without polling.',
+      instructions: MCP_INSTRUCTIONS,
     };
   },
   ping() {

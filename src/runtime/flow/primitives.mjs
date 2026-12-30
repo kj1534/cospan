@@ -2,28 +2,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_SEND_TIMEOUT, durationToMs, parseValidSendTimeout } from '../jobs/contract.mjs';
-import { assertNoToolsSupported, getDriver } from '../drivers/index.mjs';
+import { getHarness } from '../harnesses/index.mjs';
 import { cliCommandPrefix, resolveCospanBinPath } from '../targets/package-bin.mjs';
 import { workspaceStateDir } from '../jobs/store.mjs';
+import { excerpt } from '../observation.mjs';
 import { processIdentity } from '../jobs/process-tree.mjs';
+import { collectGitManifest } from './git-delta.mjs';
+import { beginRefinement, finishRefinement, REFINE_TURN, refineTurn } from './checkpoint.mjs';
 import {
   assertFlowAdmissionOpen,
   ensureFlowContext,
-  isAgentPreset,
   publishFlowStage,
   requireNonEmptyPrompt,
-  resolveTurnAccess,
   runAgentTurn,
 } from './runtime.mjs';
 import { validateSchemaDefinition } from './schema.mjs';
-import { createStageGroupId } from './trace.mjs';
-
-export { isAgentPreset } from './runtime.mjs';
-export { refine } from './refine.mjs';
+import { createStageGroupId, recordTraceStep } from './trace.mjs';
+import { evalStageName, fixStageName } from './trace-render.mjs';
 
 const WORKER_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$/u;
 const ROSTER_ID_CHARS = 8;
 const PROPOSAL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const REFINABLE_SESSION_KINDS = new Set(['agent', 'orchestrate', 'refine']);
+const verdicts = (allowBlocked) =>
+  allowBlocked ? ['pass', 'revise', 'blocked'] : ['pass', 'revise'];
+const MAX_AUTHOR_SUMMARY_BYTES = 4 * 1024;
+const MAX_TASK_SUMMARY_BYTES = 2 * 1024;
+const MAX_FALLBACK_SUMMARY_BYTES = 160;
+const ERROR_PREVIEW_CHARS = 120;
 
 // Prompt-level coordination suggestions injected into `orchestrate()` lead (not runtime-enforced).
 const ISOLATION_PROMPT_SUGGESTIONS = {
@@ -44,6 +50,20 @@ const ISOLATION_PROMPT_SUGGESTIONS = {
     'worker in its own temporary `git worktree`, verify its changes, merge them back into ' +
     'the current branch, and remove temporary worktrees before finishing.',
 };
+
+const verdictSchema = (allowBlocked) => ({
+  type: 'object',
+  required: ['verdict', 'summary'],
+  properties: {
+    verdict: { type: 'string', enum: verdicts(allowBlocked) },
+    summary: { type: 'string' },
+    feedback: { type: 'string' },
+  },
+});
+
+export function isAgentPreset(candidate) {
+  return typeof candidate === 'function' && candidate.isCospanAgent === true;
+}
 
 // --- 1. agent() ---
 
@@ -71,12 +91,7 @@ export function agent(spec, options = {}) {
     throw new Error('agent(spec, options) expects an options object.');
   }
   const { target, model } = parseAgentSpec(spec, options);
-  const driver = getDriver(target);
-  const access = resolveTurnAccess({
-    noTools: options.noTools,
-    readonly: Boolean(options.readonly),
-  });
-  assertNoToolsSupported(driver, access.noTools);
+  const adapter = getHarness(target);
   const validatedTimeout =
     options.timeout !== undefined && options.timeout !== null
       ? parseValidSendTimeout(options.timeout)
@@ -87,11 +102,10 @@ export function agent(spec, options = {}) {
   Object.defineProperties(preset, {
     isCospanAgent: { value: true, enumerable: true },
     run: { value: preset, enumerable: true },
-    target: { value: driver.id, enumerable: true },
+    target: { value: adapter.id, enumerable: true },
     model: { value: model, enumerable: true },
     effort: { value: options.effort, enumerable: true },
-    readonly: { value: access.readonly, enumerable: true },
-    noTools: { value: access.noTools, enumerable: true },
+    readonly: { value: Boolean(options.readonly), enumerable: true },
     timeout: { value: validatedTimeout, enumerable: true },
     cwd: { value: options.cwd || null, enumerable: true },
     instructions: { value: options.instructions || '', enumerable: true },
@@ -151,7 +165,7 @@ export async function synthesize(prompt, opts = {}) {
   const settled = await Promise.allSettled(
     agents.map((member, i) =>
       runAgentTurn(member, prompt, {
-        ...(member.noTools ? { noTools: true } : { readonly: true }),
+        readonly: true,
         schema: null,
         stage,
         groupId,
@@ -169,7 +183,7 @@ export async function synthesize(prompt, opts = {}) {
 
   const synthPrompt = buildSynthesisPrompt(prompt, proposals);
   const synthTurn = await runAgentTurn(synthesizer, synthPrompt, {
-    ...(synthesizer.noTools ? { noTools: true } : { readonly: true }),
+    readonly: true,
     stage,
     groupId,
     role: 'synthesizer',
@@ -207,7 +221,6 @@ function buildWorkerRosterSpec(name, rawDef) {
     model: preset.model ?? null,
     effort: preset.effort ?? null,
     readonly: Boolean(preset.readonly),
-    noTools: Boolean(preset.noTools),
     timeout: preset.timeout || null,
     instructions: preset.instructions || '',
     description: (inlineDesc || preset.description || preset.role || '').trim(),
@@ -252,7 +265,7 @@ function buildOrchestrateLeadPrompt(prompt, workerMap, isolation) {
   const cmd = cliCommandPrefix(resolveCospanBinPath());
   const waitTimeout = resolveOrchestrateWaitTimeout(workerMap);
   const rows = Object.values(workerMap).map((w) => {
-    const mode = w.noTools ? 'no-tools' : w.readonly ? 'readonly' : 'writable';
+    const mode = w.readonly ? 'readonly' : 'writable';
     const modelTag = w.model ? `${w.target}/${w.model}` : w.target;
     const suitedFor = formatTableCell(w.description || 'General subtask execution');
     return `| \`${w.name}\` | \`${modelTag}\` | ${mode} | ${suitedFor} |`;
@@ -333,4 +346,292 @@ export async function orchestrate(prompt, opts = {}) {
     resultKind: 'orchestrate',
     stickyEnv: rosterEnv,
   });
+}
+
+// --- 4. refine() ---
+
+function validateRefineInputs(session, evaluator, maxRounds) {
+  if (!session || typeof session !== 'object') {
+    throw new Error('refine(session, options) requires a Session handle.');
+  }
+  if (session.kind === 'synthesize') {
+    throw new Error('refine() requires a Session handle, not a synthesize() result.');
+  }
+  if (!REFINABLE_SESSION_KINDS.has(session.kind) || typeof session.continue !== 'function') {
+    throw new Error('refine() requires a Session from agent.run(), orchestrate(), or refine().');
+  }
+  if (typeof evaluator === 'string') {
+    throw new Error('refine() expected an agent(...) preset or function, not a string.');
+  }
+  if (!isAgentPreset(evaluator) && typeof evaluator !== 'function') {
+    throw new Error('refine() requires `evaluator` to be an agent(...) preset or JS function.');
+  }
+  if (!Number.isInteger(maxRounds) || maxRounds < 0) {
+    throw new Error('refine() `maxRounds` must be a non-negative integer (`>= 0`).');
+  }
+  if (maxRounds > 0 && !session.sessionId) {
+    throw new Error(`refine() with maxRounds=${maxRounds} requires a resumable Session.`);
+  }
+}
+
+function normalizeEvalVerdict(raw, allowBlocked) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('refine() evaluator must return { pass|verdict, summary?, feedback? }.');
+  }
+  let verdict;
+  if (typeof raw.verdict === 'string') {
+    if (!verdicts(allowBlocked).includes(raw.verdict)) {
+      throw new Error(`refine() evaluator returned invalid verdict "${raw.verdict}".`);
+    }
+    verdict = raw.verdict;
+  } else if (typeof raw.pass === 'boolean') {
+    verdict = raw.pass ? 'pass' : 'revise';
+  } else {
+    throw new Error('refine() evaluator must include boolean `pass` or a valid `verdict`.');
+  }
+  const feedback = typeof raw.feedback === 'string' ? raw.feedback.trim() : '';
+  const explicitSummary = typeof raw.summary === 'string' ? raw.summary.trim() : '';
+  const firstLine = feedback
+    ? excerpt(feedback.split(/\r?\n/u)[0], MAX_FALLBACK_SUMMARY_BYTES).text
+    : '';
+  const fallback =
+    verdict === 'pass'
+      ? 'Passed'
+      : firstLine || (verdict === 'blocked' ? 'Blocked' : 'Revision requested');
+  return { verdict, summary: explicitSummary || fallback, feedback };
+}
+
+function renderManifestSection(session, manifest, workCwd, isConfirm) {
+  const baseHead = manifest.baseHead || session.baseHead || null;
+  const diffRef = baseHead || 'HEAD';
+  const statusLines =
+    manifest.statusShort ||
+    (session.touchedFiles?.length
+      ? session.touchedFiles.map((f) => `M ${f}`).join('\n')
+      : '(none)');
+  const statSection = manifest.diffStat ? `\n\n### Diff Stat\n${manifest.diffStat}` : '';
+  const authorText = excerpt(session.text || '', MAX_AUTHOR_SUMMARY_BYTES).text || '(empty)';
+  const heading = isConfirm
+    ? '## Workspace Status (L0 Manifest)'
+    : '## Progressive Inspection (L0 Manifest)';
+  const reportTitle = isConfirm ? '## Author Fix Report' : '## Author Summary';
+  return (
+    `${heading}\n` +
+    `- Workspace: ${workCwd}\n` +
+    `- Base Commit: ${baseHead || '(none)'}\n\n` +
+    `### Touched / Status\n${statusLines}${statSection}\n\n` +
+    `Inspect actual changes on demand rather than guessing from summaries:\n` +
+    `- Tracked diffs: \`git diff ${diffRef} -- <file>\`\n` +
+    `- Untracked / new files: read the file directly from the workspace\n\n` +
+    `${reportTitle}\n${authorText}`
+  );
+}
+
+function buildLlmEvalPrompt({
+  session,
+  manifest,
+  workCwd,
+  criteria,
+  task,
+  round,
+  maxRounds,
+  canResumeEval,
+  priorEval,
+  allowBlocked,
+  guidance,
+}) {
+  const cleanCriteria = String(criteria || '').trim();
+  const cleanTask = String(task || '').trim();
+  const isConfirm = round > 0;
+  let header = isConfirm
+    ? `[Refine Evaluation — Confirmation Check ${round}/${maxRounds}]\n` +
+      'Reassess against the Criteria below, focusing on prior findings and changes made.'
+    : `[Refine Evaluation — Initial Check (up to ${maxRounds} fix round(s) available)]\n` +
+      'Evaluate the deliverable against the Criteria below.';
+  header +=
+    '\n- "pass": the Criteria are satisfied (optional suggestions do not block pass).' +
+    '\n- "revise": unmet Criteria remain that the worker can resolve directly.';
+  if (allowBlocked) {
+    header +=
+      '\n- "blocked": progress requires an external prerequisite the worker cannot resolve ' +
+      '(e.g. human decision, missing access, or contradictory requirements).';
+  }
+  if (cleanCriteria) header += `\n\n## Criteria\n${cleanCriteria}`;
+  if (!canResumeEval && cleanTask) {
+    header += `\n\n## Task\n${excerpt(cleanTask, MAX_TASK_SUMMARY_BYTES).text}`;
+  }
+  if (!canResumeEval && priorEval) {
+    header += `\n\n## Prior Findings\n${priorEval.feedback || priorEval.summary}`;
+  }
+  if (guidance) header += `\n\n## Host adjudication\n${guidance}`;
+
+  const hasFiles = manifest.files.length > 0 || (session.touchedFiles?.length ?? 0) > 0;
+  if (!hasFiles) {
+    const label = isConfirm ? '## Revised Deliverable' : '## Deliverable';
+    return `${header}\n\n${label}\n${session.text || '(empty)'}`;
+  }
+  return `${header}\n\n${renderManifestSection(session, manifest, workCwd, isConfirm)}`;
+}
+
+async function runLlmEvaluation(params) {
+  const { evaluator, evalState, round, stage, groupId, workCwd, originBaseline } = params;
+  const canResumeEval = round > 0 && Boolean(evalState.turn?.sessionId);
+  const manifest = params.turn?.done ? { files: [] } : collectGitManifest(workCwd, originBaseline);
+  const prompt = buildLlmEvalPrompt({ ...params, manifest, canResumeEval });
+  const turnOpts = {
+    cwd: workCwd,
+    readonly: true,
+    schema: verdictSchema(params.allowBlocked),
+    [REFINE_TURN]: params.turn,
+    stage: evalStageName(stage, round),
+    groupId,
+    role: 'evaluator',
+  };
+  const nextTurn = canResumeEval
+    ? await evalState.turn.continue(prompt, turnOpts)
+    : await runAgentTurn(evaluator, prompt, turnOpts);
+  evalState.turn = nextTurn;
+  return {
+    round,
+    ...normalizeEvalVerdict(nextTurn.data, params.allowBlocked),
+    ...(nextTurn.jobId ? { jobId: nextTurn.jobId } : {}),
+  };
+}
+
+async function runJsEvaluation(params) {
+  const { evaluator, session, round, stage, groupId, criteria, turn, guidance } = params;
+  if (turn?.evaluation) return turn.evaluation;
+  const ctx = ensureFlowContext();
+  assertFlowAdmissionOpen(ctx);
+  const evalStage = evalStageName(stage, round);
+  const stepLabel = `${evalStage}:evaluator`;
+  publishFlowStage(ctx, { phase: evalStage, stepLabel, status: 'running' });
+  const startedAt = new Date().toISOString();
+  const t0 = Date.now();
+  const record = (fields) =>
+    recordTraceStep(ctx, {
+      stage: evalStage,
+      groupId,
+      role: 'evaluator',
+      target: 'js',
+      checkpointIndex: turn?.index,
+      model: 'fn',
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      durationMs: Date.now() - t0,
+      ...fields,
+    });
+  let normalized;
+  try {
+    const manifest = collectGitManifest(params.workCwd, params.originBaseline);
+    const options = {
+      round,
+      stage,
+      criteria,
+      task: params.task || '',
+      manifest,
+      ...(guidance ? { guidance } : {}),
+    };
+    normalized = normalizeEvalVerdict(await evaluator(session, options), params.allowBlocked);
+  } catch (err) {
+    record({
+      status: 'error',
+      summary: excerpt(err.message || 'JS evaluator failed', ERROR_PREVIEW_CHARS).text,
+    });
+    throw err;
+  }
+  record({ verdict: normalized.verdict, summary: normalized.summary });
+  publishFlowStage(ctx, {
+    phase: evalStage,
+    stepLabel,
+    status: 'done',
+    text: `${normalized.verdict}: ${normalized.summary}`,
+  });
+  const evaluation = { round, ...normalized };
+  if (turn && !ctx.closed) {
+    turn.evaluation = evaluation;
+    ctx.checkpoint.save();
+  }
+  return evaluation;
+}
+
+function stopRefining(verdict, round, step) {
+  return verdict === 'pass' || (verdict === 'blocked' && round > (step?.overrideThrough ?? -1));
+}
+
+function buildRefineResult(finalSession, finalEval, rounds, evaluations) {
+  return {
+    ...finalSession,
+    kind: 'refine',
+    passed: finalEval.verdict === 'pass',
+    blocked: finalEval.verdict === 'blocked',
+    verdict: finalEval.verdict,
+    rounds,
+    summary: finalEval.summary,
+    feedback: finalEval.feedback,
+    evaluations,
+  };
+}
+
+export async function refine(session, opts = {}) {
+  if (!opts || typeof opts !== 'object' || Array.isArray(opts)) {
+    throw new Error('refine(session, options) expects an options object as the second argument.');
+  }
+  const {
+    evaluator,
+    criteria = '',
+    maxRounds: limit = 2,
+    stage = 'refine',
+    allowBlocked = true,
+  } = opts;
+  if (typeof allowBlocked !== 'boolean') throw new Error('refine() allowBlocked must be boolean.');
+  validateRefineInputs(session, evaluator, limit);
+  const ctx = ensureFlowContext();
+  assertFlowAdmissionOpen(ctx);
+  const { step, maxRounds, guidance } = beginRefinement(ctx, stage, session, evaluator, limit);
+  let currentSession = session;
+  const groupId = createStageGroupId(stage);
+  const workCwd = session.cwd || ctx.cwd;
+  const evaluate = isAgentPreset(evaluator) ? runLlmEvaluation : runJsEvaluation;
+  const evalState = { turn: null };
+  const evaluations = [];
+  const originBaseline = session.baseBaseline || { head: session.baseHead, statusMap: null };
+  let priorEval = null;
+  for (let round = 0; ; round++) {
+    const lastEval = await evaluate({
+      evaluator,
+      session: currentSession,
+      evalState,
+      round,
+      maxRounds,
+      criteria,
+      task: ctx.prompt || '',
+      stage,
+      groupId,
+      workCwd,
+      originBaseline,
+      priorEval,
+      allowBlocked,
+      guidance,
+      turn: refineTurn(step, evalStageName(stage, round)),
+    });
+    evaluations.push(lastEval);
+    if (stopRefining(lastEval.verdict, round, step) || round >= maxRounds) {
+      const result = buildRefineResult(currentSession, lastEval, round, evaluations);
+      return finishRefinement(ctx, step, result);
+    }
+    const reworkPrompt =
+      `[Refine Round ${round + 1}/${maxRounds} — Revision Requested]\n` +
+      `Summary: ${lastEval.summary}\n\n` +
+      `Address the feedback below and report what changed:\n` +
+      (lastEval.feedback || lastEval.summary) +
+      (guidance ? `\n\n## Host adjudication\n${guidance}` : '');
+    const fixStage = fixStageName(stage, round + 1);
+    currentSession = await currentSession.continue(reworkPrompt, {
+      stage: fixStage,
+      groupId,
+      [REFINE_TURN]: refineTurn(step, fixStage),
+    });
+    priorEval = lastEval;
+  }
 }

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveAgyModel } from '../../src/runtime/drivers/agy.mjs';
-import { scanFlowPlan } from '../../src/runtime/flow/board-graph.mjs';
+import { resolveAgyModel } from '../../src/runtime/harnesses/agy.mjs';
 import * as flowExports from '../../src/runtime/flow/index.mjs';
 import { listFlows, loadFlowRunner, resolveFlowFile } from '../../src/runtime/flow/loader.mjs';
 import {
@@ -13,7 +12,6 @@ import {
 } from '../../src/hosts/install/flow-skill-template.mjs';
 import { loadState, workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { callTool } from '../../src/mcp/tools.mjs';
-import { FAKE_FILES } from '../helpers/paths.mjs';
 import { BIN, FAKE_FLOW_CLI, makeTempGitRepo, rmFlowDir, runFlowCospan } from '../helpers/flow.mjs';
 
 test('agent .run(), synthesize, non-string prompt guard, .continue(), and schema repair', () => {
@@ -338,7 +336,13 @@ test('skill-template renders 4 primitives, Core Flow Principles, and Session exa
     assert.match(text, /coderSession = await refine\(coderSession, \{\s*evaluator: codeReviewer/);
     assert.match(text, /coderSession = await refine\(coderSession, \{\s*evaluator: diffSimplifier/);
     assert.match(text, /Default to `<workspace>\/\.cospan\/flows\/<name>\/` when authoring flows/);
-    assert.match(text, /never downgrade unresolved review blockers/i);
+    assert.match(text, /export const meta/);
+    assert.match(text, /flow info <name>/);
+    assert.match(text, /--param k=v/);
+    assert.match(text, /when to reuse vs\. start fresh/i);
+    assert.match(text, /Start a fresh session/i);
+    assert.match(text, /\{ round, stage, criteria, task, manifest \}/);
+    assert.match(text, /Let `criteria` own acceptance/i);
     assert.match(text, /Unresolved Review Blockers/);
     assert.match(text, /coderSession\.continue\(openPrPrompt/);
   }
@@ -388,96 +392,5 @@ test('in-repo .cospan/flows ships loadable dev-backend, dev-misc, and review pre
     assert.match(src, /maxRounds: 2/);
     assert.match(src, /maxRounds: 1/);
     assert.doesNotMatch(src, /VERDICT_SCHEMA/);
-  }
-});
-
-test('Pi flows scan and run with exact model, thinking effort, and noTools', () => {
-  const flowSource = [
-    "import { agent } from 'cospan/flow';",
-    "const piAgent = agent('pi/provider/model', { effort: 'medium', noTools: true });",
-    "export default async ({ prompt }) => piAgent.run(prompt, { stage: 'pi' });",
-  ].join('\n');
-  const plan = scanFlowPlan(flowSource);
-  assert.deepEqual(plan, [
-    [
-      {
-        name: 'pi',
-        kind: 'run',
-        agent: {
-          target: 'pi',
-          model: 'provider/model',
-          role: null,
-          effort: 'medium',
-          readonly: false,
-          noTools: true,
-        },
-      },
-    ],
-  ]);
-
-  const repo = makeTempGitRepo('cospan-pi-flow-');
-  try {
-    const flowDir = path.join(repo, '.cospan', 'flows');
-    fs.mkdirSync(flowDir, { recursive: true });
-    fs.writeFileSync(path.join(flowDir, 'pi-flow.mjs'), flowSource);
-    const res = runFlowCospan(['flow', 'pi-flow', '--foreground', '--prompt', 'delegate'], {
-      cwd: repo,
-      env: { PI_BIN: FAKE_FILES.pi },
-    });
-    assert.equal(res.code, 0, res.stdout + res.stderr);
-    assert.match(res.stdout, /pi_model=provider\/model thinking=medium/);
-    assert.match(res.stdout, /tools=none no_mcp=true/);
-  } finally {
-    rmFlowDir(repo);
-    rmFlowDir(`${repo}-cospan-cfg`);
-  }
-});
-
-test('synthesize() and orchestrate() preserve noTools in delegated jobs', (t) => {
-  const repo = makeTempGitRepo();
-  t.after(() => {
-    rmFlowDir(repo);
-    rmFlowDir(repo + '-cospan-cfg');
-  });
-  const file = path.join(repo, 'delegation.mjs');
-  fs.writeFileSync(
-    file,
-    `
-    import assert from 'node:assert/strict';
-    import { agent, orchestrate, synthesize } from 'cospan/flow';
-    const lead = agent('agy/gemini-4-neon', { effort: 'high' });
-    const worker = agent('claude/opus', { noTools: true });
-
-    export default async ({ prompt, trace }) => {
-      const synthesis = await synthesize(prompt, { agents: [worker, worker], synthesizer: worker });
-      assert.equal(synthesis.proposals.length, 2);
-      for (const turn of [...synthesis.proposals, synthesis.synthesizer]) {
-        assert.equal(turn.noTools, true);
-        assert.equal(turn.readonly, false);
-        assert.match(turn.text, /tools=none mcp=disabled/);
-      }
-      const orchestrated = await orchestrate(prompt, { lead, workers: { worker } });
-      assert.match(orchestrated.text, /tools=none mcp=disabled/);
-      const workers = trace.toJSON().steps.filter((step) => step.role === 'worker');
-      assert.equal(workers.length, 3);
-      return 'WORKERS ' + workers.map((step) => step.jobId).join(' ');
-    };
-  `
-  );
-  const result = runFlowCospan(['flow', file, '--foreground', '--prompt', 'Build the API'], {
-    cwd: repo,
-    env: { CLAUDE_BIN: FAKE_FILES.claude },
-  });
-  assert.equal(result.code, 0, result.stdout + result.stderr);
-  const workers = /^WORKERS (.+)$/m.exec(result.stdout)?.[1];
-  assert.ok(workers, result.stdout);
-  for (const id of workers.split(' ')) {
-    const status = runFlowCospan(['status', id], { cwd: repo });
-    assert.equal(status.code, 0, status.stdout + status.stderr);
-    const job = JSON.parse(status.stdout);
-    assert.equal(job.target, 'claude');
-    assert.equal(job.no_tools, true);
-    assert.equal(job.readonly, false);
-    assert.match(fs.readFileSync(job.result_file, 'utf8'), /tools=none mcp=disabled/);
   }
 });

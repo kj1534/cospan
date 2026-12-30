@@ -116,6 +116,7 @@
     }
 
     rowKeyFor(model, job) {
+      if (job.traceOnly) return null;
       for (const tier of model.tiers) {
         for (const st of tier.stages) {
           const row = st.rows.find((r) => r.attempts.some((a) => a.id === job.id));
@@ -187,6 +188,36 @@
       const lx = L();
       const flowId = model.flow.id;
       const j = row.job;
+      if (j.traceOnly) {
+        return hv(
+          'div',
+          { key: j.id, class: 'fp-job' },
+          hv(
+            'div',
+            { class: 'fp-row is-ghost', attrs: { title: j.summary } },
+            hv('span', { class: 'px-slot', attrs: { 'aria-hidden': 'true' } }),
+            hv(
+              'span',
+              { class: 'fp-line1' },
+              hv('span', { class: 'fp-label' }, FV.jobLabel(j, lx))
+            ),
+            j.event
+              ? null
+              : hv(
+                  'span',
+                  { class: 'fp-side' },
+                  j.verdict
+                    ? hv(
+                        'span',
+                        { class: 'fp-verdict', data: { v: j.verdict } },
+                        lx.verdict[j.verdict] || j.verdict
+                      )
+                    : this.noteV(lx.state[j.status]),
+                  this.statusV(this.rowStatus(j))
+                )
+          )
+        );
+      }
       const open = this.board.page.expSet(flowId).has(row.key);
       const shown =
         row.attempts.find((x) => x.id === state.attemptSel.get(`${flowId}|${row.key}`)) || j;
@@ -265,7 +296,9 @@
         hv(
           'div',
           { class: 'fp-row is-ghost', attrs: { title: opts.note || L().state.predicted } },
-          this.pxV(a.target),
+          a.target
+            ? this.pxV(a.target)
+            : hv('span', { class: 'px-slot', attrs: { 'aria-hidden': 'true' } }),
           hv(
             'span',
             { class: 'fp-line1' },
@@ -291,7 +324,8 @@
 
       const lx = L();
       const roster = st.roster || [];
-      const leadRow = st.rows.find((r) => r.job.role === 'lead');
+      const leadRow = st.rows.findLast((r) => r.job.role === 'lead');
+      const eventRows = st.rows.filter((r) => r.job.event).map((r) => this.jobRowV(model, r));
       const order = (r) => {
         const i = roster.findIndex((w) => w.name === r.job.role);
         return i < 0 ? roster.length : i;
@@ -317,6 +351,7 @@
       });
       const workers = [...activeWorkers, ...ghosts];
       return [
+        ...eventRows,
         leadRow ? this.jobRowV(model, leadRow) : this.ghostRowV(st.lead, lx.lead),
         workers.length ? this.parV('workers', workers) : null,
       ];
@@ -326,8 +361,9 @@
       const { L } = this.board;
 
       const lx = L();
-      const analystRows = st.rows.filter((r) => r.job.role !== 'synthesizer');
-      const synthRow = st.rows.find((r) => r.job.role === 'synthesizer');
+      const analystRows = st.rows.filter((r) => !r.job.event && r.job.role !== 'synthesizer');
+      const eventRows = st.rows.filter((r) => r.job.event).map((r) => this.jobRowV(model, r));
+      const synthRow = st.rows.findLast((r) => r.job.role === 'synthesizer');
       const planned = st.analysts || [];
       const analysts = analystRows.map((r, i) =>
         this.jobRowV(model, r, { label: lx.analystN(i + 1) })
@@ -336,6 +372,7 @@
         analysts.push(this.ghostRowV(planned[i], lx.analystN(i + 1)));
       }
       return [
+        ...eventRows,
         analysts.length ? this.parV('analysts', analysts) : null,
         synthRow ? this.jobRowV(model, synthRow) : this.ghostRowV(st.synthesizer, lx.synthesizer),
       ];
@@ -348,7 +385,7 @@
       const { L } = this.board;
 
       const lx = L();
-      const last = st.rows.length ? st.rows[st.rows.length - 1].job : null;
+      const last = st.rows.findLast((r) => !r.job.event)?.job || null;
       const r = last && FV.roundOf(last.stage);
       if (!r || model.flow.status !== 'running') return null;
       const lastOf = (kind) =>
@@ -360,7 +397,8 @@
       }
       const max = Number.isFinite(st.max) ? st.max : 2;
       if (last.status === 'running' || last.verdict !== 'revise' || r.n >= max) return null;
-      return this.ghostRowV(asAgent(lastOf('fix')) || st.fixer, lx.fixN(r.n + 1), { key });
+      const fixer = asAgent(lastOf('fix')) || FV.sessionOriginAgent(model, st.from) || st.fixer;
+      return this.ghostRowV(fixer, lx.fixN(r.n + 1), { key });
     }
 
     stageRowsV(model, st) {
@@ -375,7 +413,10 @@
       if (st.kind === 'orchestrate') return this.orchRowsV(model, st);
       if (st.kind === 'synthesize') return this.synthRowsV(model, st);
       if (!st.rows.length) {
-        const agent = st.agent || null;
+        const agent =
+          (st.kind === 'continue' ? FV.sessionOriginAgent(model, st.from) : null) ||
+          st.agent ||
+          null;
         const label =
           st.kind === 'continue'
             ? lx.continueLabel

@@ -2,125 +2,49 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { listActiveTargetSpecs } from './catalog.mjs';
+import { applyEnvConfig, resolveGlobalTargetEnv } from './env-config.mjs';
 
 export const MAX_RETAINED_JOBS = 200;
 
-export const TARGET_MODEL_SHORTCUTS = {
-  agy: ['neon', 'carbon', 'hydrogen', 'opus', 'sonnet'],
-  codex: ['sol', 'terra', 'astra', 'luna'],
-  claude: ['sonnet', 'opus', 'haiku', 'fable'],
-  dsh: ['flash', 'pro', 'v4.1-flash', 'v4-pro'],
-  grok: ['build', 'fast'],
-  pi: [],
-};
+const NATIVE_INHERIT_DEFAULTS = Object.freeze({
+  model: 'inherit',
+  effort: 'inherit',
+  askModel: 'inherit',
+  askEffort: 'inherit',
+});
 
-export const TARGET_EFFORTS = {
-  agy: {
-    values: ['low', 'medium', 'high', 'xhigh'],
-    qualifier: '`xhigh` on `neon`, `hydrogen`',
-  },
-  codex: {
-    values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-  },
-  claude: {
-    values: ['low', 'medium', 'high', 'xhigh', 'max'],
-  },
-  dsh: {
-    values: ['off', 'low', 'high', 'max'],
-  },
-  grok: {
-    values: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  },
-  pi: {
-    values: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  },
-};
+function buildTargetCatalogConfig(specs) {
+  const modelShortcuts = {};
+  const efforts = {};
+  const defaults = {};
+  const mappings = {};
+  for (const spec of specs) {
+    const cfg = spec.config || {};
+    modelShortcuts[spec.id] = [...(cfg.modelShortcuts || [])];
+    if (cfg.efforts?.values?.length) {
+      efforts[spec.id] = {
+        values: [...cfg.efforts.values],
+        ...(cfg.efforts.qualifier ? { qualifier: cfg.efforts.qualifier } : {}),
+      };
+    }
+    defaults[spec.id] = structuredClone(cfg.defaults || NATIVE_INHERIT_DEFAULTS);
+    mappings[spec.id] = structuredClone(cfg.mappings || {});
+  }
+  return { modelShortcuts, efforts, defaults, mappings };
+}
+
+const DERIVED_CATALOG_CONFIG = buildTargetCatalogConfig(listActiveTargetSpecs());
+
+export const TARGET_MODEL_SHORTCUTS = DERIVED_CATALOG_CONFIG.modelShortcuts;
+export const TARGET_EFFORTS = DERIVED_CATALOG_CONFIG.efforts;
 
 export const BUILTIN_CONFIG = {
   permissions: 'unrestricted',
   updateCheck: true,
   maxRetainedJobs: MAX_RETAINED_JOBS,
-  defaults: {
-    agy: {
-      model: 'gemini-4-hydrogen-medium',
-      askModel: 'gemini-4-hydrogen-medium',
-      effort: 'medium',
-    },
-    codex: {
-      model: 'gpt-6.2-sol',
-      effort: 'high',
-      askModel: 'gpt-6.2-sol',
-      askEffort: 'low',
-    },
-    claude: {
-      model: 'sonnet',
-      effort: 'high',
-      askModel: 'sonnet',
-      askEffort: 'low',
-    },
-    dsh: {
-      model: 'inherit',
-      effort: 'inherit',
-      askModel: 'inherit',
-      askEffort: 'inherit',
-      provider: 'deepseek-official',
-    },
-    grok: {
-      model: 'inherit',
-      effort: 'high',
-      askModel: 'inherit',
-      askEffort: 'low',
-    },
-    pi: {
-      model: 'inherit',
-      effort: 'inherit',
-      askModel: 'inherit',
-      askEffort: 'inherit',
-    },
-  },
-  mappings: {
-    agy: {
-      'gemini-4-neon': 'gemini-4-neon-medium',
-      neon: 'gemini-4-neon-medium',
-      'gemini-4-carbon': 'gemini-4-carbon-medium',
-      carbon: 'gemini-4-carbon-medium',
-      'gemini-4-hydrogen': 'gemini-4-hydrogen-medium',
-      hydrogen: 'gemini-4-hydrogen-medium',
-      'claude-opus-5-5': 'claude-opus-5-5-medium',
-      opus: 'claude-opus-5-5-medium',
-      'claude-sonnet-5-5': 'claude-sonnet-5-5-medium',
-      sonnet: 'claude-sonnet-5-5-medium',
-    },
-    codex: {
-      sol: 'gpt-6.2-sol',
-      terra: 'gpt-6.1-terra',
-      astra: 'gpt-6.3-astra',
-      luna: 'gpt-6-luna',
-      spark: 'gpt-5.3-codex-spark',
-    },
-    claude: {
-      sonnet: 'sonnet',
-      'sonnet5.5': 'sonnet',
-      'sonnet-5.5': 'sonnet',
-      opus: 'opus',
-      'opus5.5': 'opus',
-      'opus-5.5': 'opus',
-      haiku: 'haiku',
-      fable: 'fable',
-    },
-    dsh: {
-      flash: 'deepseek-flash',
-      'v4.1-flash': 'deepseek-flash',
-      'deepseek-v4.1-flash': 'deepseek-flash',
-      pro: 'deepseek-v4-pro',
-      'v4-pro': 'deepseek-v4-pro',
-    },
-    grok: {
-      build: 'grok-4.7',
-      fast: 'grok-4.7-build-fast',
-    },
-    pi: {},
-  },
+  defaults: DERIVED_CATALOG_CONFIG.defaults,
+  mappings: DERIVED_CATALOG_CONFIG.mappings,
 };
 
 export function cospanHomeDir() {
@@ -187,6 +111,10 @@ function retentionOverride(layer, scope) {
   if (scope === 'workspace' || scope === 'explicit') return undefined;
   const limit = layer?.maxRetainedJobs;
   return Number.isSafeInteger(limit) && limit >= 0 ? limit : undefined;
+}
+
+export function loadGlobalTargetEnv(target) {
+  return resolveGlobalTargetEnv(readJsonIfExists(globalConfigFilePath()) || {}, target);
 }
 
 function mergeGroupWithProvenance({
@@ -275,6 +203,7 @@ export function loadJobRetentionLimit(trajectoryDir) {
 /**
  * Load effective configuration across:
  * built-in -> legacy global -> global -> trajectory -> workspace -> explicit `--config`.
+ * Environment values are always redacted here. Use loadGlobalTargetEnv at spawn time.
  */
 export function loadEffectiveConfig({
   workspaceRoot = process.cwd(),
@@ -284,10 +213,18 @@ export function loadEffectiveConfig({
   const loadedFiles = [];
   const sources = [];
   const overrides = {};
+  const warnings = [];
 
   const applyLayer = (scope, filePath, data) => {
     const res = mergeConfigLayer(merged, data, { filePath, scope, overrides });
     merged = res.merged;
+    applyEnvConfig(merged, data, {
+      scope,
+      filePath,
+      warnings,
+      overrides,
+      keys: res.keys,
+    });
     loadedFiles.push(filePath);
     sources.push({ scope, path: filePath, keys: res.keys });
   };
@@ -314,7 +251,7 @@ export function loadEffectiveConfig({
     applyLayer('explicit', resolved, data);
   }
 
-  return { config: merged, loadedFiles, sources, overrides };
+  return { config: merged, loadedFiles, sources, overrides, warnings };
 }
 
 export function resolveEffectivePermissions(
@@ -344,36 +281,36 @@ export function writeConfigTemplate(targetFile) {
   return targetFile;
 }
 
-function resolvePriorEffortInput(driver, prior) {
-  const priorEffortInherit = prior.effort_inherit ?? (driver.id !== 'agy' && prior.effort == null);
+function resolvePriorEffortInput(adapter, prior) {
+  const priorEffortInherit = prior.effort_inherit ?? (adapter.id !== 'agy' && prior.effort == null);
   if (priorEffortInherit) return 'inherit';
   return prior.effort || undefined;
 }
 
-export function resolveJobModelAndEffort({ driver, model, effort, config, prior = null }) {
-  if (!prior) return driver.resolveConfig({ kind: 'send', model, effort, config });
+export function resolveJobModelAndEffort({ adapter, model, effort, config, prior = null }) {
+  if (!prior) return adapter.resolveConfig({ kind: 'send', model, effort, config });
   const hasModel = model !== undefined;
   const hasEffort = effort !== undefined;
-  if (hasModel && hasEffort) return driver.resolveConfig({ kind: 'send', model, effort, config });
+  if (hasModel && hasEffort) return adapter.resolveConfig({ kind: 'send', model, effort, config });
   if (!hasModel && !hasEffort) {
     return { model: prior.model ?? null, effort: prior.effort ?? null };
   }
   if (hasModel) {
-    return driver.resolveConfig({
+    return adapter.resolveConfig({
       kind: 'send',
       model,
-      effort: resolvePriorEffortInput(driver, prior),
+      effort: resolvePriorEffortInput(adapter, prior),
       config,
     });
   }
   const priorModelInherit = prior.model_inherit ?? prior.model == null;
   if (priorModelInherit) {
-    const modelInput = driver.id === 'agy' ? undefined : 'inherit';
-    return driver.resolveConfig({ kind: 'send', model: modelInput, effort, config });
+    const modelInput = adapter.id === 'agy' ? undefined : 'inherit';
+    return adapter.resolveConfig({ kind: 'send', model: modelInput, effort, config });
   }
-  if (driver.id === 'agy') {
-    return driver.resolveConfig({ kind: 'send', model: prior.model, effort, config });
+  if (adapter.id === 'agy') {
+    return adapter.resolveConfig({ kind: 'send', model: prior.model, effort, config });
   }
-  const effortOnly = driver.resolveConfig({ kind: 'send', model: 'inherit', effort, config });
+  const effortOnly = adapter.resolveConfig({ kind: 'send', model: 'inherit', effort, config });
   return { model: prior.model, effort: effortOnly.effort };
 }

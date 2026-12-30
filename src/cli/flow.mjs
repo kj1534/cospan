@@ -8,7 +8,19 @@ import {
   validateSendTimeout,
 } from './args.mjs';
 import { formatStandingInstructions } from '../runtime/jobs/envelope.mjs';
-import { listFlows, loadFlowRunner, resolveFlowFile } from '../runtime/flow/loader.mjs';
+import {
+  listFlows,
+  loadFlowModule,
+  readFlowMetaSafe,
+  readFlowMetaStatic,
+  resolveFlowFile,
+} from '../runtime/flow/loader.mjs';
+import {
+  formatFlowInfo,
+  formatFlowListLine,
+  parseParamArgs,
+  resolveFlowParams,
+} from '../runtime/flow/params.mjs';
 import { publishFlowStage, runWithFlowContext } from '../runtime/flow/runtime.mjs';
 import {
   createFlowTrace,
@@ -39,6 +51,8 @@ import {
 } from '../runtime/jobs/worker-shared.mjs';
 import { cancelFlowDescendants, settleFlowDescendants } from '../runtime/jobs/tree.mjs';
 import { waitForSingleJob } from './lifecycle.mjs';
+import { continueFlow } from './flow-continue.mjs';
+import { createCheckpoint } from '../runtime/flow/checkpoint.mjs';
 
 const WAIT_TEARDOWN_GRACE_MS = 30_000;
 
@@ -95,6 +109,7 @@ function formatIncompleteTeardown(settled) {
 function createFlowJobRecord({
   resolved,
   task,
+  params,
   timeout,
   permissions,
   explicitConfigPath,
@@ -114,6 +129,7 @@ function createFlowJobRecord({
     flow_scope: resolved.scope,
     flow_specifier: flowSpecifier,
     prompt: task,
+    params: params || {},
     readonly: false,
     permissions: permissions || null,
     model: resolved.name,
@@ -152,8 +168,12 @@ function createFlowJobRecord({
 async function executeFlowInProcess({ flowJobId, job, spec, root, signal, trace, rosterFiles }) {
   const flowAbort = new AbortController();
   const ctx = {
+    checkpoint: createCheckpoint(spec, {
+      onResume: (resume) => trace?.recordResume?.(resume, job.started_at),
+    }),
     flowId: flowJobId,
     flowName: spec.flow_name,
+    prompt: spec.prompt,
     cwd: spec.cwd,
     root,
     configPath: spec.explicit_config_path || null,
@@ -198,8 +218,18 @@ async function executeFlowInProcess({ flowJobId, job, spec, root, signal, trace,
     }
     publishFlowStage(ctx, { phase: `flow:${spec.flow_name}`, status: 'running' });
     const execPromise = runWithFlowContext(ctx, async () => {
-      const runner = await loadFlowRunner(spec.flow_file);
-      return await runner({ prompt: spec.prompt, cwd: spec.cwd, root, flowId: flowJobId, trace });
+      const { runner, meta } = await loadFlowModule(spec.flow_file);
+      const effectiveParams = resolveFlowParams(meta, spec.params || {});
+      const result = await runner({
+        prompt: spec.prompt,
+        params: effectiveParams,
+        cwd: spec.cwd,
+        root,
+        flowId: flowJobId,
+        trace,
+      });
+      ctx.checkpoint.finish();
+      return result;
     });
     execPromise.catch(() => {});
     return await Promise.race([execPromise, abortPromise]);
@@ -225,6 +255,7 @@ export async function cmdFlowWorker(flowJobId) {
         flowName: spec.flow_name,
         startedAt: job.started_at || new Date().toISOString(),
         traceFile: savedTraceFile,
+        resume: spec.resume,
         root,
       });
       const output = await executeFlowInProcess({
@@ -257,8 +288,8 @@ export async function cmdFlowWorker(flowJobId) {
       const finishMeta = isBlocked
         ? { status: 'attention', reason: 'blocked', warnings: true }
         : { status: 'done', warnings: false };
-      finishJob(flowJobId, body, finishMeta, root);
-      if (!isBlocked && job.progress_file) {
+      const finished = finishJob(flowJobId, body, finishMeta, root);
+      if (finished && !isBlocked && job.progress_file) {
         try {
           fs.unlinkSync(job.progress_file);
         } catch {}
@@ -284,7 +315,15 @@ export async function cmdFlowWorker(flowJobId) {
 
 function cmdFlowList(opts) {
   const root = repoRoot(process.cwd());
-  const flows = listFlows(root);
+  const flows = listFlows(root).map((f) => {
+    const meta = readFlowMetaSafe(f.path);
+    return {
+      ...f,
+      ...(meta?.description ? { description: meta.description } : {}),
+      ...(meta?.guidance ? { has_guidance: true } : {}),
+      ...(meta?.params ? { param_keys: Object.keys(meta.params) } : {}),
+    };
+  });
   if (opts.json) {
     process.stdout.write(JSON.stringify({ workspace: root, flows }, null, 2) + '\n');
     return;
@@ -296,9 +335,38 @@ function cmdFlowList(opts) {
     return;
   }
   for (const f of flows) {
-    const note = f.shadowed ? ' (shadowed by workspace)' : '';
-    process.stdout.write(`${f.name} [${f.scope}] -> ${f.path}${note}\n`);
+    process.stdout.write(`${formatFlowListLine(f)}\n`);
   }
+}
+
+function cmdFlowInfo(opts, specifier) {
+  if (!specifier) die('`flow info` requires `<flow-name-or-path.mjs>`');
+  const root = repoRoot(process.cwd());
+  let resolved;
+  try {
+    resolved = resolveFlowFile(specifier, root);
+  } catch (err) {
+    die(err.message);
+  }
+  let meta = null;
+  try {
+    meta = readFlowMetaStatic(resolved.filePath);
+  } catch (err) {
+    die(err.message);
+  }
+  const info = {
+    name: resolved.name,
+    scope: resolved.scope,
+    path: resolved.filePath,
+    description: meta?.description || '',
+    guidance: meta?.guidance || '',
+    params: meta?.params || {},
+  };
+  if (opts.json) {
+    process.stdout.write(JSON.stringify(info, null, 2) + '\n');
+    return;
+  }
+  process.stdout.write(formatFlowInfo(info));
 }
 
 function verifyActiveJob(job, label) {
@@ -367,17 +435,8 @@ function loadValidatedRosterWorker(workerName, cwd, currentRoot) {
   return { roster, worker };
 }
 
-function rejectFlowSpawnAccessFlags(opts) {
-  if (!opts.noTools && !opts.readonly) return;
-  die(
-    '`cospan flow spawn` uses worker roster access settings; ' +
-      'omit `--no-tools` and `--readonly`'
-  );
-}
-
 function cmdFlowSpawn(opts, workerName) {
   if (!workerName) die('`cospan flow spawn` requires `<worker-name>`');
-  rejectFlowSpawnAccessFlags(opts);
   const cwd = process.cwd();
   const currentRoot = repoRoot(cwd);
   const task = readTaskPrompt(opts);
@@ -397,7 +456,6 @@ function cmdFlowSpawn(opts, workerName) {
     target: worker.target,
     prompt: parts.join('\n\n'),
     readonly: Boolean(worker.readonly),
-    noTools: Boolean(worker.noTools),
     permissions: roster.permissions || null,
     explicitConfigPath: roster.explicit_config_path || fallbackConfig,
     model: worker.model || undefined,
@@ -422,7 +480,6 @@ function cmdFlowSpawn(opts, workerName) {
         target: record.target,
         status: record.status,
         readonly: record.readonly,
-        ...(record.no_tools ? { no_tools: true } : {}),
         permissions: record.permissions,
         model: record.model,
         effort: record.effort,
@@ -436,36 +493,23 @@ function cmdFlowSpawn(opts, workerName) {
   );
 }
 
-// --- `cospan flow` CLI entrypoint ---
-
-function rejectFlowAccessFlags(opts) {
-  if (opts.readonly) {
-    die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
-  }
-  if (opts.noTools) {
-    die('`flow` tool access is configured per-agent via `agent(..., { noTools: true })`');
-  }
-}
-
-export async function cmdFlow(opts) {
-  const first = opts._[0] || '';
-  if (first === 'list') return cmdFlowList(opts);
-  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
-  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
-
-  rejectFlowAccessFlags(opts);
-  if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
-  if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
-  validatePermissionsFlags(opts);
+function startFlow(opts, first) {
   const specifier = first === 'run' || first === 'start' ? opts._[1] : first;
   if (!specifier) {
-    die('`flow` requires `<flow-name-or-path.mjs>`, `list`, `trace [<id>]`, or `spawn <worker>`');
+    die(
+      '`flow` requires `<flow-name-or-path.mjs>`, `list`, `info <name>`, ' +
+        '`trace [<id>]`, or `spawn <worker>`'
+    );
   }
   const cwd = process.cwd();
   const root = repoRoot(cwd);
   let resolved;
+  let params;
   try {
     resolved = resolveFlowFile(specifier, root);
+    params = parseParamArgs(opts.param);
+    const staticMeta = readFlowMetaSafe(resolved.filePath);
+    if (staticMeta) resolveFlowParams(staticMeta, params);
   } catch (err) {
     die(err.message);
   }
@@ -479,6 +523,7 @@ export async function cmdFlow(opts) {
   const created = createFlowJobRecord({
     resolved,
     task,
+    params,
     timeout,
     permissions,
     explicitConfigPath,
@@ -487,23 +532,60 @@ export async function cmdFlow(opts) {
     pid: opts.foreground ? process.pid : null,
   });
 
-  if (opts.foreground) {
-    updateState((state) => {
-      state.jobs.push(created.record);
-    }, root);
-    await cmdFlowWorker(created.id);
-    return renderJobResponse(created.record);
+  if (!opts.foreground) {
+    const child = spawnDetachedWorkerProcess(
+      created.id,
+      cwd,
+      created.paths.log_file,
+      '_flow_worker'
+    );
+    created.record.pid = child.pid;
   }
-
-  const child = spawnDetachedWorkerProcess(created.id, cwd, created.paths.log_file, '_flow_worker');
-  created.record.pid = child.pid;
   updateState((state) => {
     state.jobs.push(created.record);
   }, root);
+  return created;
+}
+
+function validateFlowLaunchFlags(opts) {
+  if (opts.readonly) {
+    die('`flow` access is configured per-agent via `agent(..., { readonly: true })`');
+  }
+  if (opts.wait && opts.json) die('cannot combine `--wait` and `--json`');
+  if (opts.wait && opts.foreground) die('cannot combine `--wait` and `--foreground`');
+  if (opts.foreground && opts.json) die('cannot combine `--foreground` and `--json`');
+  validatePermissionsFlags(opts);
+}
+
+// --- `cospan flow` CLI entrypoint ---
+
+export async function cmdFlow(opts) {
+  const first = opts._[0] || '';
+  if (first === 'list') return cmdFlowList(opts);
+  if (first === 'info') return cmdFlowInfo(opts, opts._[1]);
+  if (first === 'trace') return runFlowTraceCommand(opts, opts._[1]);
+  if (first === 'spawn') return cmdFlowSpawn(opts, opts._[1]);
+  if (opts.help && first) {
+    const target = first === 'run' || first === 'start' ? opts._[1] : first;
+    return cmdFlowInfo(opts, target);
+  }
+  validateFlowLaunchFlags(opts);
+  const created = first === 'continue' ? continueFlow(opts) : startFlow(opts, first);
+  const { root, cwd, timeout, flow_name: name, flow_file: file } = created.spec;
+  if (opts.foreground) {
+    const previous = process.cwd();
+    try {
+      process.chdir(cwd);
+      await cmdFlowWorker(created.id);
+      return renderJobResponse(created.record, { root });
+    } finally {
+      process.chdir(previous);
+    }
+  }
 
   if (opts.wait) {
     process.stderr.write(
-      `[cospan] flow ${created.id} started (flow=${resolved.name}, timeout=${timeout})\n`
+      `[cospan] flow ${created.id} started (flow=${name}, timeout=${timeout})\n`
     );
     const budget = durationToMs(timeout) + WAIT_TEARDOWN_GRACE_MS;
     return waitForSingleJob(created.id, { root, budget, cancelOnSignal: true });
@@ -514,8 +596,8 @@ export async function cmdFlow(opts) {
       JSON.stringify({
         job_id: created.id,
         flow_id: created.id,
-        flow: resolved.name,
-        flow_file: resolved.filePath,
+        flow: name,
+        flow_file: file,
         target: 'flow',
         status: 'running',
         permissions: created.record.permissions,
@@ -526,7 +608,7 @@ export async function cmdFlow(opts) {
     return;
   }
   process.stdout.write(
-    `Flow ${created.id} started (flow=${resolved.name}, timeout=${timeout}).\n` +
+    `Flow ${created.id} started (flow=${name}, timeout=${timeout}).\n` +
       `Collect with: cospan wait ${created.id}\n`
   );
 }

@@ -5,7 +5,6 @@ import { cancelFlowDescendants, cancelJobTree, hasRunningDescendants } from '../
 import { formatStandingInstructions, stripDeliverableFooter } from '../jobs/envelope.mjs';
 import { liveJobOutcome, loadState, repoRoot } from '../jobs/store.mjs';
 import { launchDetachedJob } from '../jobs/worker.mjs';
-import { assertNoToolsSupported, getDriver } from '../drivers/index.mjs';
 import { boundSnapshot, createActivityTracker, excerpt } from '../observation.mjs';
 import { atomicJSON, fileExistsRetry, readTextRetry } from '../jobs/state-lock.mjs';
 import { DEFAULT_CANCEL_GRACE_MS } from '../jobs/worker-shared.mjs';
@@ -24,15 +23,12 @@ import {
   validateSchemaDefinition,
 } from './schema.mjs';
 import { recordTraceStep } from './trace.mjs';
+import { REFINE_TURN, hydrateSession, saveTurn } from './checkpoint.mjs';
 
 const POLL_INTERVAL_MS = 80;
 const STEP_FAILURE_PREVIEW_BYTES = 600;
 const ERROR_PREVIEW_CHARS = 120;
 const flowContextStorage = new AsyncLocalStorage();
-
-export function isAgentPreset(candidate) {
-  return typeof candidate === 'function' && candidate.isCospanAgent === true;
-}
 
 export function requireNonEmptyPrompt(value, label = 'Flow prompt') {
   if (typeof value !== 'string' || !value.trim()) {
@@ -183,12 +179,11 @@ function parseAndCheckSchema(cleanText, schema) {
 }
 
 function buildTurnJobOptions(ctx, preset, prompt, opts) {
-  const { priorTurn, readonly, noTools, timeout, env, stage, role, cwd } = opts;
+  const { priorTurn, readonly, timeout, env, stage, role, cwd } = opts;
   return {
     target: preset.target,
     prompt,
     readonly,
-    noTools: Boolean(noTools),
     permissions: ctx.permissions || null,
     explicitConfigPath: ctx.configPath,
     model: preset.model,
@@ -248,21 +243,6 @@ function resolveTurnCwd(ctx, preset, callOpts) {
   return path.resolve(ctx.cwd || process.cwd(), rawCwd);
 }
 
-export function resolveTurnAccess(opts, defaults = {}) {
-  if (opts.noTools !== undefined && typeof opts.noTools !== 'boolean') {
-    throw new Error('Agent turn `noTools` must be a boolean.');
-  }
-  if (opts.noTools && opts.readonly) {
-    throw new Error('Agent turn cannot combine `noTools` and `readonly`.');
-  }
-  if (opts.noTools === true) return { noTools: true, readonly: false };
-  if (opts.readonly === true) return { noTools: false, readonly: true };
-  if (opts.noTools === false || opts.readonly === false) {
-    return { noTools: false, readonly: false };
-  }
-  return { noTools: Boolean(defaults.noTools), readonly: Boolean(defaults.readonly) };
-}
-
 function resolveTurnCallOptions(ctx, preset, callOpts) {
   const priorTurn = callOpts.priorTurn || null;
   const schema =
@@ -272,8 +252,8 @@ function resolveTurnCallOptions(ctx, preset, callOpts) {
         ? preset.schema
         : null;
   validateSchemaDefinition(schema);
-  const access = resolveTurnAccess(callOpts, preset);
-  assertNoToolsSupported(getDriver(preset.target), access.noTools);
+  const readonly =
+    callOpts.readonly !== undefined ? Boolean(callOpts.readonly) : Boolean(preset.readonly);
   const rawTimeout = callOpts.timeout !== undefined ? callOpts.timeout : preset.timeout;
   const timeout = parseValidSendTimeout(rawTimeout, DEFAULT_SEND_TIMEOUT);
   const stage = callOpts.stage || 'agent';
@@ -282,8 +262,7 @@ function resolveTurnCallOptions(ctx, preset, callOpts) {
   return {
     priorTurn,
     schema,
-    readonly: access.readonly,
-    noTools: access.noTools,
+    readonly,
     timeout,
     stage,
     role,
@@ -307,10 +286,6 @@ function defineLazyDiffProp(obj, propName, reader) {
       return cached;
     },
   });
-}
-
-function isReadOnlyAccess(resolved) {
-  return Boolean(resolved.readonly || resolved.noTools);
 }
 
 function buildTurnResultObject({
@@ -339,7 +314,6 @@ function buildTurnResultObject({
     rawJob: finalExec.job,
     target: preset.target,
     readonly: resolved.readonly,
-    noTools: resolved.noTools,
     model: finalExec.job.model || null,
     effort: finalExec.job.effort || null,
     cwd: resolved.cwd,
@@ -351,12 +325,10 @@ function buildTurnResultObject({
       if (!result.sessionId) {
         throw new Error(`Step ${result.jobId} (${result.target}) has no resumable session ID.`);
       }
-      const access = resolveTurnAccess(nextOpts, resolved);
-      assertNoToolsSupported(getDriver(preset.target), access.noTools);
       return runAgentTurn(preset, nextPrompt, {
         ...nextOpts,
         cwd: nextOpts.cwd || resolved.cwd,
-        ...access,
+        readonly: nextOpts.readonly !== undefined ? Boolean(nextOpts.readonly) : resolved.readonly,
         priorTurn: result,
         stickyEnv,
         env: nextOpts.env || stickyEnv,
@@ -365,10 +337,10 @@ function buildTurnResultObject({
     },
   };
   defineLazyDiffProp(result, 'diff', () =>
-    isReadOnlyAccess(resolved) ? '' : readGitDiff(resolved.cwd, originBaseline?.head, touchedFiles)
+    resolved.readonly ? '' : readGitDiff(resolved.cwd, originBaseline?.head, touchedFiles)
   );
   defineLazyDiffProp(result, 'turnDiff', () =>
-    isReadOnlyAccess(resolved) ? '' : readGitDiff(resolved.cwd, turnBaseline?.head, turnFiles)
+    resolved.readonly ? '' : readGitDiff(resolved.cwd, turnBaseline?.head, turnFiles)
   );
   return result;
 }
@@ -377,6 +349,7 @@ function recordTurnError(ctx, preset, resolved, err, startedAt, durationMs) {
   recordTraceStep(ctx, {
     stage: resolved.stage,
     groupId: resolved.groupId,
+    checkpointIndex: resolved.checkpointIndex,
     role: resolved.role,
     target: preset.target,
     model: preset.model ?? null,
@@ -401,6 +374,7 @@ function recordTurnSuccess(
   recordTraceStep(ctx, {
     stage: resolved.stage,
     groupId: resolved.groupId,
+    checkpointIndex: resolved.checkpointIndex,
     role: resolved.role,
     target: preset.target,
     model: job.model || preset.model || null,
@@ -415,19 +389,42 @@ function recordTurnSuccess(
   });
 }
 
+function checkpointForTurn(ctx, preset, callOpts, resolved) {
+  return callOpts[REFINE_TURN]
+    ? { step: callOpts[REFINE_TURN] }
+    : ctx.checkpoint?.enter({
+        stage: resolved.stage,
+        kind: callOpts.resultKind || 'agent',
+        target: preset.target,
+        role: resolved.role,
+        readonly: resolved.readonly,
+        inputJobId: resolved.priorTurn?.jobId || null,
+      });
+}
+
 export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
   const ctx = ensureFlowContext();
   assertFlowAdmissionOpen(ctx, callOpts.signal);
   const textInput = requireNonEmptyPrompt(taskPrompt, 'Agent turn prompt').trim();
   const resolved = resolveTurnCallOptions(ctx, preset, callOpts);
-  const turnBaseline = isReadOnlyAccess(resolved)
+  const checkpoint = checkpointForTurn(ctx, preset, callOpts, resolved);
+  if (checkpoint?.step.done) {
+    return hydrateSession(
+      checkpoint.step,
+      { ctx, preset, callOpts, resolved },
+      buildTurnResultObject
+    );
+  }
+  resolved.checkpointIndex = checkpoint?.step.index;
+  const guidance = checkpoint?.resume?.prompt;
+  const turnBaseline = resolved.readonly
     ? { root: repoRoot(resolved.cwd), head: gitHeadSha(resolved.cwd), statusMap: null }
     : captureGitBaseline(resolved.cwd);
   publishFlowStage(ctx, { phase: resolved.stage, stepLabel: resolved.stepKey, status: 'running' });
 
   const prompt = composeTurnPrompt(
     preset,
-    textInput,
+    guidance ? `${textInput}\n\n## Host guidance\n${guidance}` : textInput,
     resolved.schema,
     Boolean(resolved.priorTurn),
     callOpts.inheritInstructions
@@ -435,7 +432,6 @@ export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
   const execOpts = {
     priorTurn: resolved.priorTurn,
     readonly: resolved.readonly,
-    noTools: resolved.noTools,
     timeout: resolved.timeout,
     env: callOpts.env || callOpts.stickyEnv || null,
     stage: resolved.stage,
@@ -470,8 +466,8 @@ export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
     durationMs: Date.now() - t0,
   });
   const originBaseline = resolved.priorTurn?.baseBaseline || turnBaseline;
-  const turnFiles = isReadOnlyAccess(resolved) ? [] : collectGitFiles(resolved.cwd, turnBaseline);
-  const touchedFiles = isReadOnlyAccess(resolved)
+  const turnFiles = resolved.readonly ? [] : collectGitFiles(resolved.cwd, turnBaseline);
+  const touchedFiles = resolved.readonly
     ? []
     : resolved.priorTurn
       ? collectGitFiles(resolved.cwd, originBaseline)
@@ -488,6 +484,7 @@ export async function runAgentTurn(preset, taskPrompt, callOpts = {}) {
     touchedFiles,
     turnFiles,
   });
+  saveTurn(ctx, checkpoint?.step, out, turnBaseline, turnFiles);
   publishFlowStage(ctx, {
     phase: resolved.stage,
     stepLabel: resolved.stepKey,

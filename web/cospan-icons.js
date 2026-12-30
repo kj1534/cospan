@@ -204,10 +204,21 @@
       '<rect x="8" y="14" width="6" height="1"/><rect x="3" y="15" width="2" height="1"/>' +
       '<rect x="8" y="15" width="4" height="1"/><rect x="3" y="16" width="1" height="1"/>' +
       '</g></svg>',
+    kiro:
+      '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" ' +
+      'aria-hidden="true">' +
+      '<path fill="#804CDB" d="M3 0h10v1h2v2h1v10h-1v2h-2v1H3v-1H1v-2H0V3h1V1h2Z"/>' +
+      '<path fill="#7445C5" d="M0 6h16v7h-1v2h-2v1H3v-1H1v-2H0Z"/>' +
+      '<path fill="#653FAB" d="M0 11h16v2h-1v2h-2v1H3v-1H1v-2H0Z"/>' +
+      '<path fill="#FFF" d="M7 2h3v1h2v2h1v5h-1v2h-1v1h-1v1H8v-1H7v1H5v-3H3V9h1V5h1V3h2Z"/>' +
+      '<path fill="#10091B" d="M8 5h1v2H8zM10 5h1v2h-1z"/>' +
+      '</svg>',
     pi:
       '<svg width="16" height="16" viewBox="0 0 16 16" shape-rendering="crispEdges" ' +
       'aria-hidden="true">' +
-      '<path fill="#8B5CF6" d="M3 4h10v2H3zM5 6h2v6H5zM9 6h2v4h2v2H9z"/></svg>',
+      '<path fill="#5B39A4" d="M2 0h12v1h1v1h1v12h-1v1h-1v1H2v-1H1v-1H0V2h1V1h1z"/>' +
+      '<path fill="#FFF" d="M3 4h10v2h-2v5h1v1H9V6H7v6H5V6H3z"/>' +
+      '</svg>',
     flow:
       '<svg width="16" height="16" viewBox="0 0 20 20" shape-rendering="crispEdges" ' +
       'aria-hidden="true">' +
@@ -241,8 +252,9 @@
 
   // Pixel art only answers "who": rendered at its native grid, 1 art pixel = 1 CSS pixel.
   function pixelIconMarkup(target) {
-    const raw =
-      target === 'cospan' ? PIXEL_COSPAN_SVG : TARGET_PIXEL_SVGS[target] || TARGET_PIXEL_SVGS.agy;
+    const raw = Object.hasOwn(TARGET_PIXEL_SVGS, target)
+      ? TARGET_PIXEL_SVGS[target]
+      : PIXEL_COSPAN_SVG;
     const vb = /viewBox="0 0 (\d+) (\d+)"/u.exec(raw);
     if (!vb) return raw;
     return raw.replace(/width="[\d.]+" height="[\d.]+"/u, `width="${vb[1]}" height="${vb[2]}"`);

@@ -1,48 +1,27 @@
 import { formatTextOutcome, runCliAsync, validateToolCwd } from './exec.mjs';
 import { FLOW_MCP_TOOL, runFlowMcpTool } from './flow-tool.mjs';
+import {
+  ASK_TOOL_DESC,
+  CONTINUE_TOOL_DESC,
+  EFFORT_ENUM,
+  EFFORT_PARAM_DESC,
+  MODEL_PARAM_DESC,
+  SEND_TOOL_DESC,
+  TARGET_ENUM,
+} from './targets-metadata.mjs';
 
-// Standalone copy (installer.mjs copies src/mcp/ verbatim into Codex plugins); revisit if bundled.
-const TARGET_ENUM = ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi'];
-// Exact union of TARGET_EFFORTS values across all drivers (asserted in mcp-install.test.mjs).
-const EFFORT_ENUM = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 const CWD_PROP = {
   type: 'string',
   description: 'Absolute path to the workspace/repository directory.',
 };
-const NO_TOOLS_PROP = {
-  type: 'boolean',
-  description:
-    'Set true to disable tools and MCP servers on claude and pi. ' +
-    'Claude Code uses an empty tool allowlist and `--strict-mcp-config`; enterprise-managed ' +
-    'MCP policy can reject this mode. Mutually exclusive with readonly.',
-};
-const MODEL_PARAM_DESC =
-  'Optional model shortcut (pass verbatim, e.g. sol/terra/astra/luna, ' +
-  'neon/carbon/hydrogen/opus/sonnet, haiku/fable, flash/pro/v4.1-flash/v4-pro, build/fast), ' +
-  'explicit full model ID, or <provider>/<model>. Omit when unspecified to use cospan ' +
-  'effective defaults; never guess version numbers or append effort suffixes.';
-const EFFORT_PARAM_DESC =
-  'Optional reasoning effort override. Pass separately instead of appending ' +
-  'effort suffixes (such as -medium) to model. Supported values per target: ' +
-  'agy: low|medium|high|xhigh (xhigh on neon, hydrogen); ' +
-  'codex: none|minimal|low|medium|high|xhigh|max|ultra; ' +
-  'claude: low|medium|high|xhigh|max; ' +
-  'dsh: off|low|high|max; ' +
-  'grok: none|minimal|low|medium|high|xhigh|max; ' +
-  'pi: off|minimal|low|medium|high|xhigh|max. ' +
-  'Pass only values supported by the chosen target.';
-
-const RESTRICTED_PARAM_DESC =
-  'Enables OS sandboxing on codex/dsh and restricted mode on agy/claude/grok. ' +
-  'Pi uses a tool allowlist for readonly runs and asks.';
+const WORKER_TIMEOUT_DESC =
+  'Optional worker hard limit up to "120m" (default "60m"); ' +
+  'use cospan_continue for longer runs.';
 
 export const TOOLS = [
   {
     name: 'cospan_send',
-    description:
-      'Launch an asynchronous background delegation job to an external headless harness ' +
-      '(`agy`, `codex`, `claude`, `dsh`, `grok`, or `pi`). Returns immediately with `job_id`; ' +
-      'call `cospan_wait` next to collect its output.',
+    description: SEND_TOOL_DESC,
     inputSchema: {
       type: 'object',
       properties: {
@@ -55,11 +34,11 @@ export const TOOLS = [
             'Set true for read-only inspection/review/research; ' +
             'false (default) allows workspace edits.',
         },
-        no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
           description:
-            RESTRICTED_PARAM_DESC + ' Set false for unrestricted mode or omit to use config.',
+            'Omit by default to use configured permissions. Independent of readonly. ' +
+            'Use true only for explicit sandboxing. False forces unrestricted access.',
         },
         raw: {
           type: 'boolean',
@@ -71,7 +50,7 @@ export const TOOLS = [
           enum: EFFORT_ENUM,
           description: EFFORT_PARAM_DESC,
         },
-        timeout: { type: 'string', description: 'Optional worker hard limit (e.g. "60m", "30m").' },
+        timeout: { type: 'string', description: WORKER_TIMEOUT_DESC },
       },
       required: ['cwd', 'to', 'prompt'],
     },
@@ -124,11 +103,7 @@ export const TOOLS = [
   },
   {
     name: 'cospan_continue',
-    description:
-      'Continue a previous job in its native target conversation/thread (`--conversation` in ' +
-      'agy, `exec resume` in codex, `--resume` in claude/grok, `--session-id` in dsh, ' +
-      '`--session` in pi). Pass ' +
-      'either `id` or `last: true`. Returns a new linked `job_id`; collect it with `cospan_wait`.',
+    description: CONTINUE_TOOL_DESC,
     inputSchema: {
       type: 'object',
       properties: {
@@ -145,27 +120,15 @@ export const TOOLS = [
           description: 'Optional target filter when `last: true`.',
         },
         prompt: { type: 'string', description: 'Delta follow-up prompt for the resumed session.' },
-        readonly: {
-          type: 'boolean',
-          description:
-            'Set true for read-only access. ' +
-            'Set false for writable access unless no_tools is true. ' +
-            'Omit both access flags to inherit the prior mode.',
-        },
-        no_tools: {
-          ...NO_TOOLS_PROP,
-          description:
-            NO_TOOLS_PROP.description +
-            ' Set false for writable access unless readonly is true. ' +
-            'Omit both access flags to inherit the prior mode.',
-        },
         restricted: {
           type: 'boolean',
-          description: RESTRICTED_PARAM_DESC,
+          description:
+            'Omit by default to inherit prior permissions. Independent of readonly. ' +
+            'Use true only for explicit sandboxing. False forces unrestricted access.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
-        timeout: { type: 'string', description: 'Optional worker hard limit (e.g. "60m").' },
+        timeout: { type: 'string', description: WORKER_TIMEOUT_DESC },
       },
       required: ['cwd', 'prompt'],
     },
@@ -208,19 +171,16 @@ export const TOOLS = [
   },
   {
     name: 'cospan_ask',
-    description:
-      'Run a fast, synchronous, read-only foreground Q&A check against ' +
-      '`agy`, `codex`, `claude`, `dsh`, `grok`, or `pi`.',
+    description: ASK_TOOL_DESC,
     inputSchema: {
       type: 'object',
       properties: {
         cwd: CWD_PROP,
         to: { type: 'string', enum: TARGET_ENUM, description: 'Target harness ID.' },
         prompt: { type: 'string', description: 'Short question to ask.' },
-        no_tools: NO_TOOLS_PROP,
         restricted: {
           type: 'boolean',
-          description: RESTRICTED_PARAM_DESC,
+          description: 'Optional override to opt into OS sandboxing.',
         },
         model: { type: 'string', description: MODEL_PARAM_DESC },
         effort: { type: 'string', enum: EFFORT_ENUM, description: EFFORT_PARAM_DESC },
@@ -241,7 +201,6 @@ const EXIT_STATUS_LABELS = {
 };
 
 function appendCommonExecFlags(cliArgs, args) {
-  if (args.no_tools === true) cliArgs.push('--no-tools');
   if (args.restricted === true) cliArgs.push('--restricted');
   else if (args.restricted === false) cliArgs.push('--unrestricted');
   if (args.model) cliArgs.push('--model', String(args.model));
@@ -311,10 +270,6 @@ const TOOL_HANDLERS = {
       cliArgs.push('--id', String(args.id || ''));
     }
     cliArgs.push('--stdin', '--json');
-    if (args.readonly === true) cliArgs.push('--readonly');
-    else if (args.no_tools !== true && (args.no_tools === false || args.readonly === false)) {
-      cliArgs.push('--writable');
-    }
     appendCommonExecFlags(cliArgs, args);
     const res = await runCliAsync(cospanBin, cliArgs, {
       cwd,
@@ -357,26 +312,12 @@ const TOOL_HANDLERS = {
   },
 };
 
-function validateToolAccess(args) {
-  if (args.no_tools !== undefined && typeof args.no_tools !== 'boolean') {
-    return '`no_tools` must be a boolean';
-  }
-  if (args.no_tools === true && args.readonly === true) {
-    return '`no_tools` and `readonly` cannot both be true';
-  }
-  return null;
-}
-
 export async function callTool(cospanBin, name, args = {}, options = {}) {
   const handler = Object.prototype.hasOwnProperty.call(TOOL_HANDLERS, name)
     ? TOOL_HANDLERS[name]
     : null;
   if (!handler) {
     throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });
-  }
-  const argError = name === 'cospan_flow' ? null : validateToolAccess(args || {});
-  if (argError) {
-    return { isError: true, content: [{ type: 'text', text: `cospan: ${argError}` }] };
   }
   const cwdCheck = validateToolCwd(args?.cwd);
   if (!cwdCheck.ok) {

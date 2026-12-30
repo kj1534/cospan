@@ -13,20 +13,12 @@ import {
   workspaceStateDir,
 } from '../../src/cli.mjs';
 import { installForAgyHost, installForCodexHost } from '../../src/hosts/install/installer.mjs';
+import { MOUNTABLE_TARGET_IDS } from '../../src/hosts/install/templates.mjs';
 import { TARGET_EFFORTS, TARGET_MODEL_SHORTCUTS } from '../../src/runtime/targets/config.mjs';
 import { listWorkspaceBoard } from '../../src/hosts/sidebar/state.mjs';
 import { apply as applyDshPlugin } from '../../dsh/index.mjs';
-import { FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
+import { FAKE_BIN_ENV, FAKE_FILES, MCP_SERVER } from '../helpers/paths.mjs';
 import { rmTree } from '../helpers/windows.mjs';
-
-const {
-  agy: FAKE_AGY,
-  codex: FAKE_CODEX,
-  claude: FAKE_CLAUDE,
-  dsh: FAKE_DSH,
-  grok: FAKE_GROK,
-  pi: FAKE_PI,
-} = FAKE_FILES;
 
 function openMcpSession(serverPath, env = process.env) {
   const child = spawn(process.execPath, [serverPath], { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -61,6 +53,12 @@ function openMcpSession(serverPath, env = process.env) {
   };
 }
 
+function assertSkillEffortQualifier(text, id) {
+  const { qualifier } = TARGET_EFFORTS[id];
+  if (!qualifier) return;
+  assert.ok(text.includes(`(${qualifier})`), `${id} skill must include qualifier "(${qualifier})"`);
+}
+
 function assertVerbatimSkillContract(skillText, targetId) {
   const frontmatterMatch = /^---\n([\s\S]*?)\n---\n/.exec(skillText);
   assert.ok(frontmatterMatch, `${targetId} SKILL.md must include YAML frontmatter`);
@@ -82,19 +80,14 @@ function assertVerbatimSkillContract(skillText, targetId) {
       `${targetId} skill body must list effort "${effort}"`
     );
   }
+  assertSkillEffortQualifier(skillText, targetId);
   assert.match(skillText, /verbatim/i);
   assert.match(skillText, /Never guess or expand version numbers/i);
   assert.match(skillText, /append effort suffixes/i);
   assert.doesNotMatch(
     skillText,
-    /gpt-6\.[123]-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner|grok-4\./
+    /gpt-6\.[123]-|gpt-6-|gpt-5\.3-codex-spark|gemini-3\.8-|gemini-4-|gemini-helium|claude-opus-5-5|claude-sonnet-5-5|Opus 5\.5|Sonnet 5\.5|deepseek-flash|deepseek-v4-pro|deepseek-chat|deepseek-reasoner|grok-4\./
   );
-  if (targetId === 'pi') {
-    assert.match(skillText, /--tools read,grep,find,ls/);
-    assert.match(skillText, /--no-mcp/);
-    assert.match(skillText, /without OS sandboxing/);
-    assert.doesNotMatch(skillText, /\(\)/);
-  }
 }
 
 const SHARED_TARGET_REFS = [
@@ -105,13 +98,13 @@ const SHARED_TARGET_REFS = [
       /SKILL\.md/,
       /opus/,
       /sonnet/,
-      /hydrogen/,
+      /helium/,
       /--readonly/,
       /readonly: true/,
       /strictly factual and neutral/,
       /xhigh/,
     ],
-    forbid: /claude-opus-5|claude-sonnet-5|gemini-4-|cospan_send|send --to agy/,
+    forbid: /claude-opus-5|claude-sonnet-5|gemini-4-|gemini-helium|cospan_send|send --to agy/,
   },
   {
     ownerId: 'grok',
@@ -129,7 +122,7 @@ const SHARED_TARGET_REFS = [
 ];
 
 function assertReferenceExclusive(skillsRoot, prefix, relPath, ownerId, patterns, rejectRe) {
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
     const refPath = path.join(skillsRoot, `${prefix}${id}`, 'references', relPath);
     assert.equal(fs.existsSync(refPath), id === ownerId);
   }
@@ -152,7 +145,7 @@ function assertSharedReferences(skillsRoot, prefix, drawPatterns) {
 
 function assertRenderedCodexSkills(codexPkgRoot) {
   const skillsRoot = path.join(codexPkgRoot, 'skills');
-  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi']) {
+  for (const id of ['agy', 'codex', 'claude', 'dsh', 'grok']) {
     assertVerbatimSkillContract(fs.readFileSync(path.join(skillsRoot, id, 'SKILL.md'), 'utf8'), id);
   }
   const agySkill = fs.readFileSync(path.join(skillsRoot, 'agy', 'SKILL.md'), 'utf8');
@@ -168,11 +161,12 @@ function assertRenderedCodexSkills(codexPkgRoot) {
 
 function assertAgyReferences(agyPluginDir, platform = process.platform) {
   const skillsRoot = path.join(agyPluginDir, 'skills');
-  for (const [id, { values }] of Object.entries(TARGET_EFFORTS)) {
+  for (const id of MOUNTABLE_TARGET_IDS) {
     const content = fs.readFileSync(path.join(skillsRoot, `cospan-${id}`, 'SKILL.md'), 'utf8');
+    assertSkillEffortQualifier(content, id);
     assert.ok(
-      content.includes(`--effort <${values.join('|')}>`),
-      `cospan-${id} skill must advertise --effort <${values.join('|')}>`
+      content.includes(`--effort <${TARGET_EFFORTS[id].values.join('|')}>`),
+      `cospan-${id} skill must advertise --effort <${TARGET_EFFORTS[id].values.join('|')}>`
     );
   }
   const agyCodexSkill = fs.readFileSync(path.join(skillsRoot, 'cospan-codex', 'SKILL.md'), 'utf8');
@@ -186,7 +180,7 @@ function assertAgyReferences(agyPluginDir, platform = process.platform) {
     /Explicit opt-in only/,
   ]);
   const agyFlow = fs.readFileSync(path.join(skillsRoot, 'cospan-flow', 'SKILL.md'), 'utf8');
-  assert.match(agyFlow, /Orchestrate `agy`, `codex`, `claude`, `dsh`, `grok`, and `pi`/);
+  for (const id of Object.keys(FAKE_FILES)) assert.ok(agyFlow.includes(`\`${id}\``));
   assert.match(agyFlow, /`grok\//);
   const agyDraw = fs.readFileSync(path.join(skillsRoot, 'cospan-codex/references/draw.md'), 'utf8');
   if (platform === 'win32') {
@@ -266,30 +260,26 @@ async function assertMarketplaceMcpLaunch(marketPluginRoot, marketServer, cfgDir
   }
 }
 
-const mkTarget = (id, binary, version) => ({
-  id,
-  installed: true,
-  binary,
-  version,
-  phase: 1,
-  driverReady: true,
-});
-
 test('host installer mounts all detected targets and adheres to host schemas', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cospan-install-'));
   try {
+    const mkTarget = (id, binary, version) => ({
+      id,
+      installed: true,
+      binary,
+      version,
+    });
     const discovered = {
-      agy: mkTarget('agy', FAKE_AGY, '1.5.5-fake'),
-      codex: mkTarget('codex', FAKE_CODEX, '0.167.2-fake'),
-      claude: mkTarget('claude', FAKE_CLAUDE, '2.1.322-fake'),
-      dsh: mkTarget('dsh', FAKE_DSH, '0.2.2-rc.1-fake'),
-      grok: mkTarget('grok', FAKE_GROK, '1.0.93-fake'),
-      pi: mkTarget('pi', FAKE_PI, '1.7.0-fake'),
+      agy: mkTarget('agy', FAKE_FILES.agy, '1.5.5-fake'),
+      codex: mkTarget('codex', FAKE_FILES.codex, '0.167.2-fake'),
+      claude: mkTarget('claude', FAKE_FILES.claude, '2.1.322-fake'),
+      dsh: mkTarget('dsh', FAKE_FILES.dsh, '0.2.2-rc.1-fake'),
+      grok: mkTarget('grok', FAKE_FILES.grok, '1.0.93-fake'),
     };
 
     const agyPluginsRoot = path.join(tmp, 'agy-plugins');
     const agyRes = installForAgyHost({ discovered, pluginsRoot: agyPluginsRoot });
-    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok', 'pi'];
+    const targets = ['agy', 'codex', 'claude', 'dsh', 'grok'];
     assert.deepEqual(agyRes.skills, [
       ...targets.map((t) => `cospan-${t}`),
       'cospan-flow',
@@ -470,6 +460,12 @@ test('dsh Cordis bundle registers cospan-* skills and native cospan_* tools', as
     assert.ok(hydrated.content.includes(`/references/${relPath}`));
   }
   assert.ok(dshSkills.some((s) => s.name === 'cospan-flow' && s.invocation.userInvocable === true));
+  const dshDel = dshSkills.find((s) => s.name === 'cospan-delegate' && s.invocation.userInvocable);
+  assert.ok(dshDel);
+  for (const id of ['kiro', 'pi']) {
+    assert.ok(fs.existsSync(path.join(dshDel.resourceBase.path, `references/${id}.md`)));
+    assert.ok(!dshSkills.some((skill) => skill.name === `cospan-${id}`));
+  }
   assert.ok(
     dshSkills.some((s) => s.name === 'cospan-jobs' && s.invocation.userInvocable === false)
   );
@@ -494,14 +490,16 @@ function assertMcpModelDescriptionContract(description) {
 }
 
 function assertMcpEffortContract(effortProp) {
+  assert.equal(TARGET_EFFORTS.codex.qualifier, '`persistent` on `astra`');
   const expectedUnion = new Set(Object.values(TARGET_EFFORTS).flatMap((spec) => spec.values));
   assert.deepEqual(
     new Set(effortProp.enum),
     expectedUnion,
     'MCP EFFORT_ENUM must match the exact union of TARGET_EFFORTS values'
   );
-  for (const [id, { values }] of Object.entries(TARGET_EFFORTS)) {
-    const segment = `${id}: ${values.join('|')}`;
+  for (const [id, { values, qualifier }] of Object.entries(TARGET_EFFORTS)) {
+    const note = qualifier ? ` (${qualifier.replaceAll('`', '')})` : '';
+    const segment = `${id}: ${values.join('|')}${note}`;
     assert.ok(
       effortProp.description.includes(segment),
       `MCP effort description must include "${segment}"`
@@ -515,8 +513,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
 
   const mcp = openMcpSession(MCP_SERVER, {
     ...process.env,
-    AGY_BIN: FAKE_AGY,
-    CODEX_BIN: FAKE_CODEX,
+    ...FAKE_BIN_ENV,
     COSPAN_HOME: `${repo}-cfg`,
     COSPAN_CONFIG_DIR: `${repo}-cfg`,
     COSPAN_CALLER_HOST: '',
@@ -539,6 +536,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
       const tool = list.result.tools.find((t) => t.name === toolName);
       assert.ok(tool, `missing MCP tool ${toolName}`);
       assertMcpEffortContract(tool.inputSchema.properties.effort);
+      assert.ok(['kiro', 'pi'].every((id) => tool.inputSchema.properties.to.enum.includes(id)));
     }
     const waitTool = list.result.tools.find((t) => t.name === 'cospan_wait');
     assert.ok(waitTool);
@@ -575,7 +573,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
 
     const sendCall2 = await rpc('tools/call', {
       name: 'cospan_send',
-      arguments: { cwd: repo, to: 'codex', readonly: true, prompt: 'Verify MCP batch wait' },
+      arguments: { cwd: repo, to: 'pi', readonly: true, prompt: 'Verify MCP batch wait' },
     });
     const sendInfo2 = JSON.parse(sendCall2.result.content[0].text);
     const batchWait = await rpc('tools/call', {
@@ -585,6 +583,7 @@ test('stdio MCP server handles initialize, tools/list, cospan_send, and cospan_w
     assert.equal(batchWait.result.isError, false);
     assert.match(batchWait.result.content[0].text, /exit_code=0 status=done/);
     assert.match(batchWait.result.content[0].text, /Verify MCP delegation path/);
+    assert.match(batchWait.result.content[0].text, /pi_model=inherit thinking=inherit/);
     assert.match(batchWait.result.content[0].text, /Verify MCP batch wait/);
 
     const emptyBatch = await rpc('tools/call', {

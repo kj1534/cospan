@@ -90,17 +90,27 @@
         wanted.add(state.view);
         for (const id of state.pageDetailIds) wanted.add(id);
       }
+      for (const [id, prev] of prevStatuses) {
+        if (wanted.has(id) || !state.details.has(id)) continue;
+        const job = this.board.actions.findJob(id);
+        if (job && prev?.started_at !== job.started_at) {
+          state.details.delete(id);
+          this.board.cards.renderCardById(id);
+        }
+      }
       for (const id of wanted) {
         const job = this.board.actions.findJob(id);
         if (!job || job.placeholder) {
           state.detailQueued.delete(id);
           continue;
         }
-        const prev = prevStatuses.get(id);
+        const prev = prevStatuses.get(id) || {};
         if (
           !state.details.has(id) ||
           job.status === 'running' ||
-          prev !== job.status ||
+          prev.status !== job.status ||
+          prev.can_cancel !== job.can_cancel ||
+          prev.started_at !== job.started_at ||
           state.detailQueued.has(id)
         ) {
           state.detailQueued.delete(id);
@@ -315,7 +325,7 @@
       state.pollTimer = null;
       state.inFlight = true;
       let version = this.board.generation;
-      const prevStatuses = new Map(state.jobs.map((j) => [j.id, j.status]));
+      const prevStatuses = new Map(state.jobs.map((j) => [j.id, j]));
       let stage = 'repos';
       try {
         const index = await adapter.fetchRepos();

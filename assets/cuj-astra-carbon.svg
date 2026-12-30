@@ -1,545 +1,634 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 358" width="920" height="358" role="img" aria-label="Animated multi-turn demo: GPT-6.3-Astra consults Gemini 4 Carbon as a peer Second Brain across 2 turns in session agy-9c1e while staying unblocked locally">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 644 344" width="600" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">Multi-turn architectural second brain: Codex (astra) sparring with Antigravity (carbon)</title>
+  <desc id="desc">On a sunlit warm pebble-stone studio desk, Scene 1 dispatches $cospan:agy from a compact desktop Composer; Scene 2 transitions on the same tactile desk to a matte dark Codex (astra) CLI terminal on the left sparring across Turn 1 (send) and Turn 2 (continue) in persistent session #c92f with a crisp paper-white Antigravity (carbon) Second Brain window on the right.</desc>
   <style>
-    .curtain { animation: type-move 14s infinite, curtain-vis 14s infinite; }
-    .cursor-top { animation: blink 0.65s step-end infinite; }
-    .cursor-bot { animation: blink 0.8s step-end infinite; }
-    .spin-dot { animation: pulse-dot 0.9s ease-in-out infinite; }
-    .enter-pill { animation: enter-flash 14s infinite; }
-
-    .c1-run { animation: chip1-run 14s infinite; }
-    .c1-done { animation: chip1-done 14s infinite; }
-    .c2-run { animation: chip2-run 14s infinite; }
-    .c2-done { animation: chip2-done 14s infinite; }
-
-    .local-run { animation: loc-run 14s infinite; }
-    .local-done { animation: loc-done 14s infinite; }
-    .cont-line { animation: appear-cont 14s infinite; }
-    .wakeup-card { animation: vis-wakeup 14s infinite; }
-
-    .pkt-out1a { animation: fly-out1a 14s infinite; }
-    .pkt-out1b { animation: fly-out1b 14s infinite; }
-    .pkt-ret1 { animation: fly-ret1 14s infinite; }
-    .pkt-out2a { animation: fly-out2a 14s infinite; }
-    .pkt-out2b { animation: fly-out2b 14s infinite; }
-    .pkt-ret2 { animation: fly-ret2 14s infinite; }
-
-    .p-idle { animation: peer-idle 14s infinite; }
-    .p-act { animation: peer-act 14s infinite; }
-    .b-idle { animation: peer-idle 14s infinite; }
-    .b-t1 { animation: badge-t1 14s infinite; }
-    .b-t2 { animation: badge-t2 14s infinite; }
-    .b-done { animation: badge-done 14s infinite; }
-
-    .t1-l1 { animation: appear-21 14s infinite; }
-    .t1-l2 { animation: appear-26 14s infinite; }
-    .t1-box { animation: appear-32 14s infinite; }
-    .t2-div { animation: appear-46 14s infinite; }
-    .t2-l1 { animation: appear-49 14s infinite; }
-    .t2-l2 { animation: appear-53 14s infinite; }
-    .t2-l3 { animation: appear-57 14s infinite; }
-
-    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-    @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-
-    @keyframes type-move {
-      0%, 3.0% { transform: translateX(0px); animation-timing-function: steps(66, end); }
-      14.5%, 95.5% { transform: translateX(429px); animation-timing-function: step-end; }
-      96.0%, 100% { transform: translateX(0px); }
+    svg {
+      --cycle: 14s;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif;
+      text-rendering: geometricPrecision;
     }
-    @keyframes curtain-vis {
-      0%, 16.0% { opacity: 1; animation-timing-function: step-end; }
-      16.1%, 96.4% { opacity: 0; animation-timing-function: step-end; }
-      96.5%, 100% { opacity: 1; }
-    }
-    @keyframes enter-flash {
-      0%, 14.4% { opacity: 0; }
-      14.6%, 17.6% { opacity: 1; }
-      18.4%, 100% { opacity: 0; }
+    .mono {
+      font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
     }
 
-    /* Turn 1 and Turn 2 status chips */
-    @keyframes chip1-run {
-      0%, 16.5% { opacity: 0; }
-      17.1%, 38.8% { opacity: 1; }
-      39.4%, 100% { opacity: 0; }
+    .spin-arc {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spin-cw 1.05s linear infinite;
     }
-    @keyframes chip1-done {
-      0%, 38.8% { opacity: 0; }
-      39.4%, 95.5% { opacity: 1; }
-      96.5%, 100% { opacity: 0; }
-    }
-    @keyframes chip2-run {
-      0%, 41.6% { opacity: 0; }
-      42.2%, 62.4% { opacity: 1; }
-      63.0%, 100% { opacity: 0; }
-    }
-    @keyframes chip2-done {
-      0%, 62.4% { opacity: 0; }
-      63.0%, 95.5% { opacity: 1; }
-      96.5%, 100% { opacity: 0; }
+    @keyframes spin-cw { to { transform: rotate(360deg); } }
+
+    .bob-1 { animation: bob-up 2.4s ease-in-out infinite; }
+    .bob-2 { animation: bob-up 2.4s ease-in-out -0.5s infinite; }
+    .bob-3 { animation: bob-up 2.4s ease-in-out -1.0s infinite; }
+    .bob-4 { animation: bob-up 2.4s ease-in-out -1.5s infinite; }
+    .bob-5 { animation: bob-up 2.4s ease-in-out -2.0s infinite; }
+    @keyframes bob-up {
+      0%, 100% { transform: translateY(0px); }
+      50%      { transform: translateY(-2.5px); }
     }
 
-    /* Concurrent Astra local SQL caller audit */
-    @keyframes loc-run {
-      0%, 19.5% { opacity: 0; }
-      20.2%, 32.5% { opacity: 1; }
-      33.2%, 100% { opacity: 0; }
-    }
-    @keyframes loc-done {
-      0%, 32.5% { opacity: 0; }
-      33.2%, 95.5% { opacity: 1; }
-      96.5%, 100% { opacity: 0; }
+    .caret-blink { animation: caret-pulse 0.75s steps(2, end) infinite; }
+    @keyframes caret-pulse {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.18; }
     }
 
-    /* Multi-turn delta follow-up and final verified wakeup card */
-    @keyframes appear-cont {
-      0%, 40.8% { opacity: 0; }
-      41.5%, 95.5% { opacity: 1; }
-      96.5%, 100% { opacity: 0; }
-    }
-    @keyframes vis-wakeup {
-      0%, 63.0% { opacity: 0; }
-      64.0%, 95.5% { opacity: 1; }
-      96.5%, 100% { opacity: 0; }
+    /* =====================================================================
+       PERSISTENT PEBBLE-STONE DESK: SCENE 1 (0%..31.5%) -> SCENE 2 (34%..96.5%)
+       ===================================================================== */
+    .scene1-stage { animation: s1-stage var(--cycle) linear infinite; }
+    @keyframes s1-stage {
+      0%, 31.4%    { opacity: 1; transform: translateY(0px); animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+      34.2%, 96.2% { opacity: 0; transform: translateY(-8px); }
+      98.8%, 100%  { opacity: 1; transform: translateY(0px); }
     }
 
-    /* Bidirectional 2-turn packet pulses across Cospan switch */
-    @keyframes fly-out1a {
-      0%, 16.2% { opacity: 0; transform: translate(0px, 0px); }
-      16.7% { opacity: 1; transform: translate(0px, 0px); }
-      18.4% { opacity: 1; transform: translate(24px, 0px); }
-      18.9%, 100% { opacity: 0; transform: translate(24px, 0px); }
-    }
-    @keyframes fly-out1b {
-      0%, 18.4% { opacity: 0; transform: translate(0px, 0px); }
-      18.9% { opacity: 1; transform: translate(0px, 0px); }
-      20.6% { opacity: 1; transform: translate(24px, 0px); }
-      21.1%, 100% { opacity: 0; transform: translate(24px, 0px); }
-    }
-    @keyframes fly-ret1 {
-      0%, 35.2% { opacity: 0; transform: translate(0px, 0px); }
-      35.8% { opacity: 1; transform: translate(0px, 0px); }
-      39.0% { opacity: 1; transform: translate(-62px, 0px); }
-      39.6%, 100% { opacity: 0; transform: translate(-62px, 0px); }
-    }
-    @keyframes fly-out2a {
-      0%, 41.8% { opacity: 0; transform: translate(0px, 0px); }
-      42.3% { opacity: 1; transform: translate(0px, 0px); }
-      44.0% { opacity: 1; transform: translate(24px, 0px); }
-      44.5%, 100% { opacity: 0; transform: translate(24px, 0px); }
-    }
-    @keyframes fly-out2b {
-      0%, 44.0% { opacity: 0; transform: translate(0px, 0px); }
-      44.5% { opacity: 1; transform: translate(0px, 0px); }
-      46.2% { opacity: 1; transform: translate(24px, 0px); }
-      46.7%, 100% { opacity: 0; transform: translate(24px, 0px); }
-    }
-    @keyframes fly-ret2 {
-      0%, 59.0% { opacity: 0; transform: translate(0px, 0px); }
-      59.6% { opacity: 1; transform: translate(0px, 0px); }
-      62.8% { opacity: 1; transform: translate(-62px, 0px); }
-      63.4%, 100% { opacity: 0; transform: translate(-62px, 0px); }
+    .scene2-top-in { animation: s2-top-in var(--cycle) linear infinite; }
+    @keyframes s2-top-in {
+      0%, 32.0%    { opacity: 0; transform: translateY(-6px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      35.0%, 96.0% { opacity: 1; transform: translateY(0px); }
+      98.8%, 100%  { opacity: 0; transform: translateY(-5px); }
     }
 
-    /* Peer session state and header status pills */
-    @keyframes peer-idle { 0%, 20.2% { opacity: 1; } 20.8%, 95.5% { opacity: 0; } 96.5%, 100% { opacity: 1; } }
-    @keyframes peer-act { 0%, 20.2% { opacity: 0; } 20.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
-    @keyframes badge-t1 { 0%, 20.2% { opacity: 0; } 20.8%, 45.6% { opacity: 1; } 46.2%, 100% { opacity: 0; } }
-    @keyframes badge-t2 { 0%, 45.6% { opacity: 0; } 46.2%, 58.2% { opacity: 1; } 58.8%, 100% { opacity: 0; } }
-    @keyframes badge-done { 0%, 58.2% { opacity: 0; } 58.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
+    .scene2-body-in { animation: s2-body-in var(--cycle) linear infinite; }
+    @keyframes s2-body-in {
+      0%, 32.4%    { opacity: 0; transform: translateY(6px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      35.4%, 96.0% { opacity: 1; transform: translateY(0px); }
+      98.8%, 100%  { opacity: 0; transform: translateY(5px); }
+    }
 
-    @keyframes appear-21 { 0%, 21.0% { opacity: 0; } 21.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
-    @keyframes appear-26 { 0%, 26.0% { opacity: 0; } 26.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
-    @keyframes appear-32 { 0%, 32.0% { opacity: 0; } 32.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
-    @keyframes appear-46 { 0%, 46.0% { opacity: 0; } 46.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
-    @keyframes appear-49 { 0%, 49.0% { opacity: 0; } 49.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
-    @keyframes appear-53 { 0%, 53.0% { opacity: 0; } 53.8%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
-    @keyframes appear-57 { 0%, 57.2% { opacity: 0; } 58.0%, 95.5% { opacity: 1; } 96.5%, 100% { opacity: 0; } }
+    /* =====================================================================
+       SCENE 1: COMPACT COMPOSER TYPING, PIXEL HAND GLIDE AND CLICK
+       ===================================================================== */
+    .s1-curtain { animation: s1-curtain var(--cycle) linear infinite; }
+    @keyframes s1-curtain {
+      0%, 2.5%     { transform: translateX(0px); animation-timing-function: cubic-bezier(0.34, 0.22, 0.62, 0.94); }
+      19.6%, 97.5% { transform: translateX(444px); animation-timing-function: step-end; }
+      98.0%, 100%  { transform: translateX(0px); }
+    }
+    .s1-caret-move { animation: s1-caret-move var(--cycle) linear infinite; }
+    @keyframes s1-caret-move {
+      0%, 2.5%     { transform: translateX(0px); animation-timing-function: cubic-bezier(0.34, 0.22, 0.62, 0.94); }
+      19.6%, 97.5% { transform: translateX(440px); animation-timing-function: step-end; }
+      98.0%, 100%  { transform: translateX(0px); }
+    }
+    .s1-caret-vis { animation: s1-caret-vis var(--cycle) linear infinite; }
+    @keyframes s1-caret-vis {
+      0%, 23.4%    { opacity: 1; }
+      24.0%, 97.8% { opacity: 0; }
+      98.8%, 100%  { opacity: 1; }
+    }
+
+    .s1-pre-click { animation: s1-pre var(--cycle) linear infinite; }
+    @keyframes s1-pre {
+      0%, 23.4%    { opacity: 1; }
+      23.9%, 97.5% { opacity: 0; }
+      98.8%, 100%  { opacity: 1; }
+    }
+    .s1-post-click { animation: s1-post var(--cycle) linear infinite; }
+    @keyframes s1-post {
+      0%, 24.0%    { opacity: 0; }
+      24.6%, 33.8% { opacity: 1; }
+      35.0%, 100%  { opacity: 0; }
+    }
+
+    .s1-btn-press {
+      transform-origin: 561px 259px;
+      animation: s1-btn-press var(--cycle) linear infinite;
+    }
+    @keyframes s1-btn-press {
+      0%, 22.9%   { transform: scale(1); }
+      23.9%       { transform: scale(0.86); }
+      25.1%, 100% { transform: scale(1); }
+    }
+
+    .s1-click-ripple {
+      transform-origin: 561px 259px;
+      animation: s1-ripple var(--cycle) linear infinite;
+    }
+    @keyframes s1-ripple {
+      0%, 24.0%   { opacity: 0; transform: scale(0.75); }
+      24.4%       { opacity: 0.92; transform: scale(0.95); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+      26.8%       { opacity: 0.48; transform: scale(1.65); }
+      29.4%, 100% { opacity: 0; transform: scale(2.05); }
+    }
+
+    .s1-hand-glide { animation: s1-hand var(--cycle) linear infinite; }
+    @keyframes s1-hand {
+      0%, 17.5%    { transform: translate(572px, 304px); animation-timing-function: cubic-bezier(0.25, 1, 0.35, 1); }
+      22.9%        { transform: translate(553px, 256px); }
+      23.9%        { transform: translate(553px, 259px); }
+      25.1%, 32.8% { transform: translate(553px, 256px); }
+      35.4%, 100%  { transform: translate(572px, 304px); }
+    }
+
+    /* =====================================================================
+       SCENE 2: COMPACT DUAL-WINDOW PING-PONG (SNUG THINKING PILLS!)
+       ===================================================================== */
+    .sb-top-t1 { animation: sbt1 var(--cycle) linear infinite; }
+    @keyframes sbt1 { 0%, 33.4% { opacity: 0; } 34.6%, 58.0% { opacity: 1; } 58.5%, 100% { opacity: 0; } }
+
+    .sb-top-t2 { animation: sbt2 var(--cycle) linear infinite; }
+    @keyframes sbt2 { 0%, 58.1% { opacity: 0; } 58.6%, 82.0% { opacity: 1; } 82.5%, 100% { opacity: 0; } }
+
+    .sb-top-done { animation: sbtd var(--cycle) linear infinite; }
+    @keyframes sbtd { 0%, 82.1% { opacity: 0; } 82.6%, 96.2% { opacity: 1; } 98.5%, 100% { opacity: 0; } }
+
+    .t1-ask { animation: t1-a var(--cycle) linear infinite; }
+    @keyframes t1-a {
+      0%, 35.0%    { opacity: 0; transform: translateY(6px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      37.5%, 96.2% { opacity: 1; transform: translateY(0px); }
+      98.6%, 100%  { opacity: 0; transform: translateY(4px); }
+    }
+
+    /* Packet 1 Outbound across desk gutter (x=288..356, y=134) */
+    .pkt-t1-out { animation: p-t1-o var(--cycle) linear infinite; }
+    @keyframes p-t1-o {
+      0%, 37.2%   { opacity: 0; transform: translate(288px, 134px); }
+      37.7%       { opacity: 1; transform: translate(288px, 134px); animation-timing-function: cubic-bezier(0.3, 0.1, 0.3, 1); }
+      41.4%       { opacity: 1; transform: translate(356px, 134px); }
+      41.9%, 100% { opacity: 0; transform: translate(356px, 134px); }
+    }
+
+    /* Turn 1 Snug Thinking Pill (41.4%..46.6%) -> Full Critique Card (47.0%..96.2%) */
+    .t1-think-pill { animation: t1-tp var(--cycle) linear infinite; }
+    @keyframes t1-tp {
+      0%, 41.2%   { opacity: 0; transform: translateY(5px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      42.6%, 46.5% { opacity: 1; transform: translateY(0px); }
+      47.1%, 100% { opacity: 0; transform: translateY(-2px); }
+    }
+    .t1-insight-card { animation: t1-ic var(--cycle) linear infinite; }
+    @keyframes t1-ic {
+      0%, 46.8%    { opacity: 0; transform: translateY(5px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      48.6%, 96.2% { opacity: 1; transform: translateY(0px); }
+      98.6%, 100%  { opacity: 0; }
+    }
+
+    .pkt-t1-ret { animation: p-t1-r var(--cycle) linear infinite; }
+    @keyframes p-t1-r {
+      0%, 52.8%   { opacity: 0; transform: translate(356px, 134px); }
+      53.3%       { opacity: 1; transform: translate(356px, 134px); animation-timing-function: cubic-bezier(0.3, 0.1, 0.3, 1); }
+      57.0%       { opacity: 1; transform: translate(288px, 134px); }
+      57.5%, 100% { opacity: 0; transform: translate(288px, 134px); }
+    }
+
+    .mem-link { animation: m-link var(--cycle) linear infinite; }
+    @keyframes m-link {
+      0%, 57.8%    { opacity: 0; animation-timing-function: ease-out; }
+      60.0%, 96.2% { opacity: 1; }
+      98.6%, 100%  { opacity: 0; }
+    }
+
+    .t2-ask { animation: t2-a var(--cycle) linear infinite; }
+    @keyframes t2-a {
+      0%, 58.0%    { opacity: 0; transform: translateY(6px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      60.6%, 96.2% { opacity: 1; transform: translateY(0px); }
+      98.6%, 100%  { opacity: 0; transform: translateY(4px); }
+    }
+
+    /* Packet 2 Outbound across desk gutter (x=288..356, y=252) */
+    .pkt-t2-out { animation: p-t2-o var(--cycle) linear infinite; }
+    @keyframes p-t2-o {
+      0%, 60.8%   { opacity: 0; transform: translate(288px, 252px); }
+      61.3%       { opacity: 1; transform: translate(288px, 252px); animation-timing-function: cubic-bezier(0.3, 0.1, 0.3, 1); }
+      65.0%       { opacity: 1; transform: translate(356px, 252px); }
+      65.5%, 100% { opacity: 0; transform: translate(356px, 252px); }
+    }
+
+    /* Turn 2 Snug Thinking Pill (64.8%..71.6%) -> Full Verified Card (72.0%..96.2%) */
+    .t2-think-pill { animation: t2-tp var(--cycle) linear infinite; }
+    @keyframes t2-tp {
+      0%, 64.6%   { opacity: 0; transform: translateY(5px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      66.2%, 71.5% { opacity: 1; transform: translateY(0px); }
+      72.1%, 100% { opacity: 0; transform: translateY(-2px); }
+    }
+    .t2-verified-card { animation: t2-vc var(--cycle) linear infinite; }
+    @keyframes t2-vc {
+      0%, 71.8%    { opacity: 0; transform: translateY(5px); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+      73.6%, 96.2% { opacity: 1; transform: translateY(0px); }
+      98.6%, 100%  { opacity: 0; }
+    }
+
+    .pkt-t2-ret { animation: p-t2-r var(--cycle) linear infinite; }
+    @keyframes p-t2-r {
+      0%, 77.8%   { opacity: 0; transform: translate(356px, 252px); }
+      78.3%       { opacity: 1; transform: translate(356px, 252px); animation-timing-function: cubic-bezier(0.3, 0.1, 0.3, 1); }
+      82.0%       { opacity: 1; transform: translate(288px, 252px); }
+      82.5%, 100% { opacity: 0; transform: translate(288px, 252px); }
+    }
+
+    .host-prog-fill {
+      transform-origin: 44px 307px;
+      animation: h-pfill var(--cycle) linear infinite;
+    }
+    @keyframes h-pfill {
+      0%, 35.0%    { transform: scaleX(0.18); animation-timing-function: cubic-bezier(0.26, 0.78, 0.36, 1); }
+      82.0%, 96.2% { transform: scaleX(1); }
+      98.6%, 100%  { transform: scaleX(0.18); }
+    }
+    .host-strip-work { animation: h-sw var(--cycle) linear infinite; }
+    @keyframes h-sw { 0%, 34.5% { opacity: 0; } 35.8%, 81.9% { opacity: 1; } 82.4%, 100% { opacity: 0; } }
+    .host-strip-done { animation: h-sd var(--cycle) linear infinite; }
+    @keyframes h-sd { 0%, 82.0% { opacity: 0; } 82.6%, 96.2% { opacity: 1; } 98.6%, 100% { opacity: 0; } }
   </style>
+
   <defs>
-    <pattern id="px-dots" width="16" height="16" patternUnits="userSpaceOnUse">
-      <rect x="7" y="7" width="2" height="2" fill="#E3E6EA" shape-rendering="crispEdges"/>
+    <g id="ic-codex" shape-rendering="crispEdges"><g fill="#B1A7FF"><rect x="6" y="1" width="4" height="1"/><rect x="5" y="2" width="6" height="1"/><rect x="5" y="3" width="10" height="1"/></g><g fill="#8FA2FF"><rect x="4" y="4" width="12" height="1"/><rect x="2" y="5" width="15" height="1"/><rect x="1" y="6" width="16" height="1"/><rect x="1" y="7" width="16" height="1"/></g><g fill="#6E89FF"><rect x="1" y="8" width="5" height="1"/><rect x="8" y="8" width="9" height="1"/><rect x="1" y="9" width="6" height="1"/><rect x="9" y="9" width="9" height="1"/><rect x="2" y="10" width="6" height="1"/><rect x="10" y="10" width="9" height="1"/><rect x="3" y="11" width="4" height="1"/><rect x="9" y="11" width="10" height="1"/></g><g fill="#5064FF"><rect x="3" y="12" width="3" height="1"/><rect x="8" y="12" width="3" height="1"/><rect x="15" y="12" width="4" height="1"/><rect x="3" y="13" width="16" height="1"/><rect x="3" y="14" width="15" height="1"/><rect x="4" y="15" width="12" height="1"/></g><g fill="#3941FF"><rect x="5" y="16" width="10" height="1"/><rect x="9" y="17" width="6" height="1"/><rect x="10" y="18" width="4" height="1"/></g><g fill="#FFFFFF"><rect x="6" y="8" width="2" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="8" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="6" y="12" width="2" height="1"/><rect x="11" y="12" width="4" height="1"/></g></g>
+    <g id="ic-agy" shape-rendering="crispEdges"><g fill="#3D85FC"><rect x="9" y="8" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="10" y="10" width="2" height="1"/><rect x="11" y="11" width="2" height="1"/><rect x="12" y="12" width="2" height="1"/></g><g fill="#64B6F5"><rect x="6" y="8" width="1" height="1"/><rect x="4" y="10" width="2" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="2" y="12" width="2" height="1"/></g><g fill="#85C64E"><rect x="5" y="4" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="4" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/></g><g fill="#F6912E"><rect x="7" y="2" width="2" height="1"/><rect x="7" y="3" width="2" height="1"/><rect x="7" y="4" width="2" height="1"/><rect x="8" y="5" width="1" height="1"/></g><g fill="#955FA5"><rect x="9" y="6" width="3" height="1"/><rect x="11" y="7" width="1" height="1"/><rect x="11" y="8" width="1" height="1"/></g><g fill="#EF5441"><rect x="9" y="3" width="1" height="1"/><rect x="9" y="4" width="2" height="1"/><rect x="9" y="5" width="2" height="1"/></g><g fill="#6C73D8"><rect x="9" y="7" width="2" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="12" y="10" width="1" height="1"/></g><g fill="#D9B031"><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g><g fill="#43AEAA"><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="2" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="2" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="3" y="11" width="1" height="1"/></g></g>
+    <g id="ic-cospan" shape-rendering="crispEdges"><g fill="#E5C148"><rect x="16" y="0" width="1" height="1"/><rect x="15" y="1" width="3" height="1"/><rect x="16" y="2" width="1" height="1"/></g><g fill="#3B35B5"><rect x="3" y="3" width="14" height="1"/><rect x="2" y="4" width="16" height="1"/><rect x="0" y="5" width="20" height="4"/><rect x="5" y="9" width="10" height="1"/><rect x="7" y="10" width="6" height="1"/><rect x="8" y="11" width="4" height="1"/><rect x="9" y="12" width="2" height="1"/><rect x="0" y="15" width="2" height="1"/><rect x="18" y="15" width="2" height="1"/><rect x="0" y="16" width="4" height="1"/><rect x="16" y="16" width="4" height="1"/><rect x="0" y="17" width="5" height="1"/><rect x="15" y="17" width="5" height="1"/><rect x="0" y="18" width="6" height="1"/><rect x="14" y="18" width="6" height="1"/><rect x="1" y="19" width="5" height="1"/><rect x="14" y="19" width="5" height="1"/><rect x="2" y="20" width="5" height="1"/><rect x="13" y="20" width="5" height="1"/><rect x="3" y="21" width="4" height="1"/><rect x="13" y="21" width="4" height="1"/></g><g fill="#4C46CC"><rect x="3" y="2" width="14" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="17" y="3" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="18" y="4" width="1" height="1"/></g><g fill="#19B384"><rect x="0" y="9" width="5" height="1"/><rect x="0" y="10" width="7" height="1"/><rect x="0" y="11" width="8" height="1"/><rect x="0" y="12" width="9" height="1"/><rect x="0" y="13" width="10" height="1"/><rect x="0" y="14" width="9" height="1"/><rect x="2" y="15" width="6" height="1"/><rect x="4" y="16" width="4" height="1"/><rect x="5" y="17" width="3" height="1"/><rect x="6" y="18" width="1" height="2"/></g><g fill="#1DA4E8"><rect x="15" y="9" width="5" height="1"/><rect x="13" y="10" width="7" height="1"/><rect x="12" y="11" width="8" height="1"/><rect x="11" y="12" width="9" height="1"/><rect x="10" y="13" width="10" height="1"/><rect x="11" y="14" width="9" height="1"/><rect x="12" y="15" width="6" height="1"/><rect x="12" y="16" width="4" height="1"/><rect x="12" y="17" width="3" height="1"/><rect x="13" y="18" width="1" height="2"/></g><g fill="#F4D348"><rect x="9" y="14" width="2" height="1"/><rect x="8" y="15" width="4" height="3"/><rect x="7" y="18" width="6" height="4"/></g></g>
+    <g id="ic-astra-12" shape-rendering="crispEdges"><g fill="#8B75EB"><rect x="5" y="0" width="2" height="2"/><rect x="5" y="10" width="2" height="2"/><rect x="0" y="5" width="2" height="2"/><rect x="10" y="5" width="2" height="2"/><rect x="4" y="2" width="4" height="1"/><rect x="4" y="9" width="4" height="1"/><rect x="2" y="4" width="1" height="4"/><rect x="9" y="4" width="1" height="4"/></g><g fill="#A78BFA"><rect x="3" y="3" width="6" height="6"/><rect x="2" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="2" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/></g><rect x="5" y="5" width="2" height="2" fill="#F6DD63"/></g>
+    <g id="ic-carbon-14" shape-rendering="crispEdges"><rect x="4" y="2" width="6" height="1" fill="#3AB5C6"/><rect x="3" y="3" width="2" height="1" fill="#E0F7FA"/><rect x="5" y="3" width="5" height="1" fill="#3AB5C6"/><rect x="2" y="4" width="3" height="1" fill="#80DEEA"/><rect x="5" y="4" width="5" height="1" fill="#22A8BA"/><rect x="10" y="4" width="2" height="1" fill="#166E7A"/><rect x="1" y="5" width="4" height="2" fill="#57C6D6"/><rect x="5" y="5" width="5" height="2" fill="#229EAE"/><rect x="10" y="5" width="3" height="2" fill="#166E7A"/><rect x="2" y="7" width="3" height="1" fill="#3AB5C6"/><rect x="5" y="7" width="4" height="1" fill="#1F8A98"/><rect x="9" y="7" width="3" height="1" fill="#4279D8"/><rect x="3" y="8" width="3" height="1" fill="#3AB5C6"/><rect x="6" y="8" width="3" height="1" fill="#166E7A"/><rect x="9" y="8" width="2" height="1" fill="#4279D8"/><rect x="4" y="9" width="3" height="1" fill="#229EAE"/><rect x="7" y="9" width="3" height="1" fill="#4279D8"/><rect x="5" y="10" width="4" height="1" fill="#4279D8"/><rect x="6" y="11" width="2" height="1" fill="#4279D8"/></g>
+    <g id="sp-cospan-2x" shape-rendering="crispEdges"><g fill="#E5C148"><rect x="34" y="0" width="2" height="2"/><rect x="32" y="2" width="6" height="2"/><rect x="34" y="4" width="2" height="2"/></g><g fill="#3B35B5"><rect x="6" y="6" width="28" height="2"/><rect x="4" y="8" width="32" height="2"/><rect x="0" y="10" width="40" height="8"/><rect x="10" y="18" width="20" height="2"/><rect x="14" y="20" width="12" height="2"/><rect x="16" y="22" width="8" height="2"/><rect x="18" y="24" width="4" height="2"/><rect x="0" y="30" width="4" height="2"/><rect x="36" y="30" width="4" height="2"/><rect x="0" y="32" width="8" height="2"/><rect x="32" y="32" width="8" height="2"/><rect x="0" y="34" width="10" height="2"/><rect x="30" y="34" width="10" height="2"/><rect x="0" y="36" width="12" height="2"/><rect x="28" y="36" width="12" height="2"/><rect x="2" y="38" width="10" height="2"/><rect x="28" y="38" width="10" height="2"/><rect x="4" y="40" width="10" height="2"/><rect x="26" y="40" width="10" height="2"/><rect x="6" y="42" width="8" height="2"/><rect x="26" y="42" width="8" height="2"/></g><g fill="#4C46CC"><rect x="6" y="4" width="28" height="2"/><rect x="4" y="6" width="2" height="2"/><rect x="34" y="6" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="36" y="8" width="2" height="2"/></g><g fill="#19B384"><rect x="0" y="18" width="10" height="2"/><rect x="0" y="20" width="14" height="2"/><rect x="0" y="22" width="16" height="2"/><rect x="0" y="24" width="18" height="2"/><rect x="0" y="26" width="20" height="2"/><rect x="0" y="28" width="18" height="2"/><rect x="4" y="30" width="12" height="2"/><rect x="8" y="32" width="8" height="2"/><rect x="10" y="34" width="6" height="2"/><rect x="12" y="36" width="2" height="4"/></g><g fill="#1DA4E8"><rect x="30" y="18" width="10" height="2"/><rect x="26" y="20" width="14" height="2"/><rect x="24" y="22" width="16" height="2"/><rect x="22" y="24" width="18" height="2"/><rect x="20" y="26" width="20" height="2"/><rect x="22" y="28" width="18" height="2"/><rect x="24" y="30" width="12" height="2"/><rect x="24" y="32" width="8" height="2"/><rect x="24" y="34" width="6" height="2"/><rect x="26" y="36" width="2" height="4"/></g><g fill="#F4D348"><rect x="18" y="28" width="4" height="2"/><rect x="16" y="30" width="8" height="6"/><rect x="14" y="36" width="12" height="8"/></g></g>
+    <g id="sp-codex-2x" shape-rendering="crispEdges"><g fill="#8B7BB8"><rect x="36" y="4" width="6" height="2"/><rect x="38" y="2" width="2" height="6"/></g><g fill="#B1A7FF"><rect x="12" y="2" width="8" height="2"/><rect x="10" y="4" width="12" height="2"/><rect x="10" y="6" width="20" height="2"/></g><g fill="#8FA2FF"><rect x="8" y="8" width="24" height="2"/><rect x="4" y="10" width="30" height="2"/><rect x="2" y="12" width="32" height="2"/><rect x="2" y="14" width="32" height="2"/></g><g fill="#6E89FF"><rect x="2" y="16" width="10" height="2"/><rect x="16" y="16" width="18" height="2"/><rect x="2" y="18" width="12" height="2"/><rect x="18" y="18" width="18" height="2"/><rect x="4" y="20" width="12" height="2"/><rect x="20" y="20" width="18" height="2"/><rect x="6" y="22" width="8" height="2"/><rect x="18" y="22" width="20" height="2"/></g><g fill="#5064FF"><rect x="6" y="24" width="6" height="2"/><rect x="16" y="24" width="6" height="2"/><rect x="30" y="24" width="8" height="2"/><rect x="6" y="26" width="32" height="2"/><rect x="6" y="28" width="30" height="2"/><rect x="8" y="30" width="24" height="2"/></g><g fill="#3941FF"><rect x="10" y="32" width="20" height="2"/><rect x="18" y="34" width="12" height="2"/><rect x="20" y="36" width="8" height="2"/></g><g fill="#FFFFFF"><rect x="12" y="16" width="4" height="2"/><rect x="14" y="18" width="4" height="2"/><rect x="16" y="20" width="4" height="2"/><rect x="14" y="22" width="4" height="2"/><rect x="12" y="24" width="4" height="2"/><rect x="22" y="24" width="8" height="2"/></g></g>
+    <g id="sp-agy-2x" shape-rendering="crispEdges"><g fill="#3D85FC"><rect x="18" y="16" width="2" height="2"/><rect x="20" y="18" width="2" height="2"/><rect x="20" y="20" width="4" height="2"/><rect x="22" y="22" width="4" height="2"/><rect x="24" y="24" width="4" height="2"/></g><g fill="#64B6F5"><rect x="12" y="16" width="2" height="2"/><rect x="8" y="20" width="4" height="2"/><rect x="8" y="22" width="2" height="2"/><rect x="4" y="24" width="4" height="2"/></g><g fill="#85C64E"><rect x="10" y="8" width="2" height="2"/><rect x="10" y="10" width="4" height="2"/><rect x="8" y="12" width="4" height="2"/><rect x="8" y="14" width="2" height="2"/><rect x="8" y="16" width="2" height="2"/></g><g fill="#F6912E"><rect x="14" y="4" width="4" height="2"/><rect x="14" y="6" width="4" height="2"/><rect x="14" y="8" width="4" height="2"/><rect x="16" y="10" width="2" height="2"/></g><g fill="#955FA5"><rect x="18" y="12" width="6" height="2"/><rect x="22" y="14" width="2" height="2"/><rect x="22" y="16" width="2" height="2"/></g><g fill="#EF5441"><rect x="18" y="6" width="2" height="2"/><rect x="18" y="8" width="4" height="2"/><rect x="18" y="10" width="4" height="2"/></g><g fill="#6C73D8"><rect x="18" y="14" width="4" height="2"/><rect x="20" y="16" width="2" height="2"/><rect x="22" y="18" width="2" height="2"/><rect x="24" y="20" width="2" height="2"/></g><g fill="#D9B031"><rect x="12" y="6" width="2" height="2"/><rect x="12" y="8" width="2" height="2"/><rect x="14" y="10" width="2" height="2"/></g><g fill="#43AEAA"><rect x="12" y="12" width="2" height="2"/><rect x="10" y="14" width="4" height="2"/><rect x="10" y="16" width="2" height="2"/><rect x="8" y="18" width="4" height="2"/><rect x="6" y="20" width="2" height="2"/><rect x="6" y="22" width="2" height="2"/></g></g>
+    <g id="sp-astra-24" shape-rendering="crispEdges"><g fill="#8B75EB"><rect x="11" y="1" width="2" height="4"/><rect x="11" y="19" width="2" height="4"/><rect x="1" y="11" width="4" height="2"/><rect x="19" y="11" width="4" height="2"/><rect x="9" y="5" width="6" height="2"/><rect x="9" y="17" width="6" height="2"/><rect x="5" y="9" width="2" height="6"/><rect x="17" y="9" width="2" height="6"/></g><g fill="#A78BFA"><rect x="7" y="7" width="10" height="10"/><rect x="4" y="4" width="2" height="2"/><rect x="18" y="4" width="2" height="2"/><rect x="4" y="18" width="2" height="2"/><rect x="18" y="18" width="2" height="2"/></g><rect x="10" y="10" width="4" height="4" fill="#F6DD63"/></g>
+    <g id="sp-carbon-24" shape-rendering="crispEdges"><rect x="7" y="3" width="10" height="2" fill="#3AB5C6"/><rect x="5" y="5" width="2" height="2" fill="#3AB5C6"/><rect x="7" y="5" width="4" height="2" fill="#E0F7FA"/><rect x="11" y="5" width="6" height="2" fill="#3AB5C6"/><rect x="17" y="5" width="2" height="2" fill="#1F8A98"/><rect x="3" y="7" width="2" height="2" fill="#3AB5C6"/><rect x="5" y="7" width="4" height="2" fill="#80DEEA"/><rect x="9" y="7" width="6" height="2" fill="#22A8BA"/><rect x="15" y="7" width="4" height="2" fill="#1F8A98"/><rect x="19" y="7" width="2" height="2" fill="#166E7A"/><rect x="1" y="9" width="6" height="2" fill="#57C6D6"/><rect x="7" y="9" width="10" height="2" fill="#229EAE"/><rect x="17" y="9" width="6" height="2" fill="#166E7A"/><rect x="3" y="11" width="4" height="2" fill="#3AB5C6"/><rect x="7" y="11" width="8" height="2" fill="#1F8A98"/><rect x="15" y="11" width="6" height="2" fill="#4279D8"/><rect x="5" y="13" width="4" height="2" fill="#3AB5C6"/><rect x="9" y="13" width="6" height="2" fill="#166E7A"/><rect x="15" y="13" width="4" height="2" fill="#4279D8"/><rect x="7" y="15" width="4" height="2" fill="#229EAE"/><rect x="11" y="15" width="4" height="2" fill="#166E7A"/><rect x="15" y="15" width="2" height="2" fill="#4279D8"/><rect x="9" y="17" width="4" height="2" fill="#4279D8"/><rect x="11" y="19" width="2" height="2" fill="#4279D8"/></g>
+    <g id="pixel-hand" shape-rendering="crispEdges"><g fill="#191817" fill-opacity="0.16"><rect x="8" y="22" width="22" height="10"/><rect x="10" y="32" width="18" height="6"/></g><g fill="#191817"><rect x="10" y="0" width="4" height="2"/><rect x="8" y="2" width="2" height="12"/><rect x="14" y="2" width="2" height="10"/><rect x="16" y="10" width="4" height="2"/><rect x="20" y="12" width="4" height="2"/><rect x="24" y="14" width="4" height="2"/><rect x="28" y="16" width="2" height="10"/><rect x="26" y="26" width="2" height="4"/><rect x="24" y="30" width="2" height="2"/><rect x="8" y="32" width="16" height="2"/><rect x="6" y="28" width="2" height="4"/><rect x="4" y="24" width="2" height="4"/><rect x="2" y="18" width="2" height="6"/><rect x="4" y="16" width="4" height="2"/><rect x="18" y="12" width="2" height="6"/><rect x="22" y="14" width="2" height="6"/></g><g fill="#FFFFFF"><rect x="10" y="2" width="4" height="30"/><rect x="14" y="12" width="4" height="20"/><rect x="18" y="18" width="4" height="14"/><rect x="20" y="14" width="2" height="4"/><rect x="22" y="20" width="4" height="10"/><rect x="24" y="16" width="4" height="10"/><rect x="8" y="30" width="16" height="2"/><rect x="4" y="18" width="6" height="6"/><rect x="6" y="24" width="4" height="4"/><rect x="8" y="28" width="2" height="4"/></g></g>
+
+    <g id="st-spin-teal">
+      <circle cx="7" cy="7" r="5.0" fill="none" stroke="#286A75" stroke-opacity="0.22" stroke-width="1.5"/>
+      <g class="spin-arc"><path d="M12 7A5 5 0 1 1 7 2" fill="none" stroke="#286A75" stroke-width="1.5" stroke-linecap="round"/></g>
+    </g>
+
+    <g id="pkt-indigo">
+      <rect x="-5.5" y="-5.5" width="11" height="11" rx="2.5" fill="#5C5096" stroke="#181917" stroke-opacity="0.28" stroke-width="1"/>
+      <rect x="-2" y="-2" width="4" height="4" rx="0.8" fill="#FFFFFF"/>
+    </g>
+    <g id="pkt-teal">
+      <rect x="-5.5" y="-5.5" width="11" height="11" rx="2.5" fill="#286A75" stroke="#181917" stroke-opacity="0.28" stroke-width="1"/>
+      <rect x="-2" y="-2" width="4" height="4" rx="0.8" fill="#FFFFFF"/>
+    </g>
+    <g id="pkt-sage">
+      <rect x="-5.5" y="-5.5" width="11" height="11" rx="2.5" fill="#2E9E7B" stroke="#181917" stroke-opacity="0.28" stroke-width="1"/>
+      <rect x="-2" y="-2" width="4" height="4" rx="0.8" fill="#FFFFFF"/>
+    </g>
+
+    <pattern id="paper-dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1.08" fill="#E2DDD1"/>
     </pattern>
-    <clipPath id="host-clip">
-      <path d="M26,18 H522 V21 H525 V24 H528 V288 H525 V291 H522 V294 H26 V291 H23 V288 H20 V24 H23 V21 H26 Z"/>
+
+    <radialGradient id="pebble-glow" cx="50%" cy="15%" r="68%">
+      <stop offset="0%" stop-color="#FAF9F5" stop-opacity="0.54"/>
+      <stop offset="100%" stop-color="#FAF9F5" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Tactile natural desk shadows (zero <filter> tags!) -->
+    <g id="composer-shadow">
+      <rect x="19" y="29" width="606" height="306" rx="19" fill="#221E18" fill-opacity="0.042"/>
+      <rect x="21.5" y="24.5" width="601" height="305" rx="17" fill="#221E18" fill-opacity="0.075"/>
+      <rect x="23" y="21.5" width="598" height="304" rx="15.5" fill="#221E18" fill-opacity="0.115"/>
+    </g>
+    <g id="top-pill-shadow">
+      <rect x="69" y="15" width="506" height="36" rx="19" fill="#221E18" fill-opacity="0.055"/>
+      <rect x="71" y="13" width="502" height="35" rx="18" fill="#221E18" fill-opacity="0.105"/>
+    </g>
+    <g id="left-term-shadow">
+      <rect x="15" y="63" width="278" height="276" rx="18" fill="#161410" fill-opacity="0.09"/>
+      <rect x="17.5" y="59" width="273" height="275" rx="16" fill="#161410" fill-opacity="0.16"/>
+      <rect x="19" y="56.5" width="270" height="274" rx="14.8" fill="#161410" fill-opacity="0.25"/>
+    </g>
+    <g id="right-ide-shadow">
+      <rect x="351" y="63" width="278" height="276" rx="18" fill="#221E18" fill-opacity="0.048"/>
+      <rect x="353.5" y="59" width="273" height="275" rx="16" fill="#221E18" fill-opacity="0.085"/>
+      <rect x="355" y="56.5" width="270" height="274" rx="14.8" fill="#221E18" fill-opacity="0.13"/>
+    </g>
+
+    <clipPath id="stage-clip">
+      <rect x="1" y="1" width="642" height="342" rx="16"/>
     </clipPath>
-    <clipPath id="peer-clip">
-      <path d="M618,18 H894 V21 H897 V24 H900 V288 H897 V291 H894 V294 H618 V291 H615 V288 H612 V24 H615 V21 H618 Z"/>
+    <clipPath id="composer-clip">
+      <rect x="24" y="19" width="596" height="304" rx="15"/>
     </clipPath>
-    <clipPath id="prompt-clip">
-      <rect x="44" y="58" width="443" height="22"/>
+    <clipPath id="prompt-line-clip">
+      <rect x="66" y="172" width="510" height="30"/>
+    </clipPath>
+    <clipPath id="left-term-clip">
+      <rect x="20" y="55" width="268" height="274" rx="14"/>
+    </clipPath>
+    <clipPath id="right-ide-clip">
+      <rect x="356" y="55" width="268" height="274" rx="14"/>
+    </clipPath>
+    <clipPath id="mid-hub-clip">
+      <rect x="296" y="172" width="52" height="42" rx="10"/>
     </clipPath>
   </defs>
 
-  <!-- Pixel drafting sheet background -->
-  <path d="M9,1 H911 V5 H915 V9 H919 V349 H915 V353 H911 V357 H9 V353 H5 V349 H1 V9 H5 V5 H9 Z" fill="#F8F9FA" shape-rendering="crispEdges"/>
-  <path d="M11,3 H909 V7 H913 V11 H917 V347 H913 V351 H909 V355 H11 V351 H7 V347 H3 V11 H7 V7 H11 Z" fill="url(#px-dots)" shape-rendering="crispEdges"/>
-  <path d="M9,1 H911 V5 H915 V9 H919 V349 H915 V353 H911 V357 H9 V353 H5 V349 H1 V9 H5 V5 H9 Z" fill="none" stroke="#D0D7DE" stroke-width="2" shape-rendering="crispEdges"/>
-
-  <!-- ===================================================================== -->
-  <!-- LEFT WINDOW: Host Terminal (Codex · gpt-6.3-astra)                    -->
-  <!-- ===================================================================== -->
-  <path d="M28,20 H528 V23 H531 V26 H534 V294 H531 V297 H528 V300 H28 V297 H25 V294 H22 V26 H25 V23 H28 Z" fill="#D8DEE4" shape-rendering="crispEdges"/>
-  <path d="M24,16 H524 V19 H527 V22 H530 V290 H527 V293 H524 V296 H24 V293 H21 V290 H18 V22 H21 V19 H24 Z" fill="#202124" shape-rendering="crispEdges"/>
-  <g clip-path="url(#host-clip)">
-    <rect x="18" y="16" width="512" height="280" fill="#10131C"/>
-    <rect x="18" y="16" width="512" height="3" fill="#7356F1" shape-rendering="crispEdges"/>
-    <rect x="18" y="19" width="512" height="33" fill="#181C2C"/>
-    <rect x="18" y="52" width="512" height="1" fill="#2B3048" shape-rendering="crispEdges"/>
-
-    <!-- Pixel traffic lights -->
-    <g shape-rendering="crispEdges">
-      <rect x="32" y="31" width="8" height="8" fill="#FF5F56"/>
-      <rect x="46" y="31" width="8" height="8" fill="#FFBD2E"/>
-      <rect x="60" y="31" width="8" height="8" fill="#27C93F"/>
+  <g clip-path="url(#stage-clip)">
+    <!-- ===================================================================
+         PERSISTENT SUNLIT PEBBLE-ALABASTER DESK (#DDD9CE — COMPACT 644x344)
+         =================================================================== -->
+    <rect x="1" y="1" width="642" height="342" fill="#DDD9CE"/>
+    <rect x="1" y="1" width="642" height="342" fill="url(#pebble-glow)"/>
+    <g fill="none" stroke="#FFFFFF" stroke-opacity="0.40" stroke-width="2.2">
+      <path d="M -40 58 C 142 12, 382 114, 690 36"/>
+      <path d="M -35 174 C 152 118, 390 226, 685 142"/>
+      <path d="M -30 296 C 176 238, 432 340, 680 264"/>
+      <path d="M 18 -20 C -12 115, 74 225, 22 365"/>
+      <path d="M 626 -20 C 584 118, 668 228, 614 365"/>
     </g>
 
-    <g transform="translate(80, 26) scale(0.8500)"><g shape-rendering="crispEdges"><g fill="#B1A7FF"><rect x="6" y="1" width="4" height="1"/><rect x="5" y="2" width="6" height="1"/><rect x="5" y="3" width="10" height="1"/></g><g fill="#8FA2FF"><rect x="4" y="4" width="12" height="1"/><rect x="2" y="5" width="15" height="1"/><rect x="1" y="6" width="16" height="1"/><rect x="1" y="7" width="16" height="1"/></g><g fill="#6E89FF"><rect x="1" y="8" width="5" height="1"/><rect x="8" y="8" width="9" height="1"/><rect x="1" y="9" width="6" height="1"/><rect x="9" y="9" width="9" height="1"/><rect x="2" y="10" width="6" height="1"/><rect x="10" y="10" width="9" height="1"/><rect x="3" y="11" width="4" height="1"/><rect x="9" y="11" width="10" height="1"/></g><g fill="#5064FF"><rect x="3" y="12" width="3" height="1"/><rect x="8" y="12" width="3" height="1"/><rect x="15" y="12" width="4" height="1"/><rect x="3" y="13" width="16" height="1"/><rect x="3" y="14" width="15" height="1"/><rect x="4" y="15" width="12" height="1"/></g><g fill="#3941FF"><rect x="5" y="16" width="10" height="1"/><rect x="9" y="17" width="6" height="1"/><rect x="10" y="18" width="4" height="1"/></g><g fill="#FFFFFF"><rect x="6" y="8" width="2" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="8" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="6" y="12" width="2" height="1"/><rect x="11" y="12" width="4" height="1"/></g></g></g>
-    <text x="103" y="40" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#F0F6FC">codex</text>
-    <text x="144" y="40" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11.5" fill="#B4A2FF">· gpt-6.3-astra</text>
-    <text x="516" y="40" text-anchor="end" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8B949E">~/sync-engine (feat/wal)</text>
+    <!-- ===================================================================
+         SCENE 1: COMPACT CODEX (ASTRA) COMPOSER (ZERO BOTTOM FILLER CARDS!)
+         =================================================================== -->
+    <g class="scene1-stage">
+      <use href="#composer-shadow"/>
+      <rect x="24" y="19" width="596" height="304" rx="15" fill="#FCFBF8"/>
 
-    <!-- Row 1: User Prompt + Stepped Typing -->
-    <text x="34" y="73" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#B4A2FF">❯</text>
-    <g clip-path="url(#prompt-clip)">
-      <text x="44" y="73" textLength="429" lengthAdjust="spacing" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.8" fill="#F0F6FC"><tspan fill="#B4A2FF" font-weight="700">$cospan:agy</tspan> Ask carbon to stress-test docs/plan.md &amp; propose route</text>
-      <g class="curtain" opacity="0">
-        <rect x="44" y="58" width="449" height="22" fill="#10131C" shape-rendering="crispEdges"/>
-        <rect class="cursor-top" x="44" y="61" width="7" height="14" fill="#B4A2FF" shape-rendering="crispEdges"/>
+      <g clip-path="url(#composer-clip)">
+        <rect x="24" y="55" width="596" height="268" fill="url(#paper-dots)"/>
+
+        <!-- Warm Desktop Titlebar (#F5F2EB, y=19..55) -->
+        <rect x="24" y="19" width="596" height="36" fill="#F5F2EB"/>
+        <line x1="24" y1="55" x2="620" y2="55" stroke="#1C1B19" stroke-opacity="0.075" stroke-width="1"/>
+
+        <circle cx="43" cy="37" r="3.7" fill="#EB6A5E"/>
+        <circle cx="56" cy="37" r="3.7" fill="#F4BE4F"/>
+        <circle cx="69" cy="37" r="3.7" fill="#61C454"/>
+
+        <rect x="84" y="26" width="134" height="22" rx="7.5" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.09" stroke-width="1"/>
+        <g transform="translate(93, 27)"><use href="#ic-codex"/></g>
+        <text x="116" y="40.7" font-size="10.6" font-weight="650" fill="#1C1B19">Codex · <tspan class="mono" font-size="10.0" fill="#5C5096">astra</tspan></text>
+
+        <g class="s1-pre-click">
+          <text x="602" y="40.6" text-anchor="end" class="mono" font-size="10.1" fill="#7A756C">cospan · agy 2nd brain ready</text>
+        </g>
+        <g class="s1-post-click">
+          <rect x="390" y="26.5" width="216" height="21" rx="10.5" fill="#2E9E7B" fill-opacity="0.11" stroke="#2E9E7B" stroke-opacity="0.28" stroke-width="1"/>
+          <circle cx="403" cy="37" r="3.0" fill="#2E9E7B"/>
+          <text x="596" y="40.6" text-anchor="end" class="mono" font-size="10.0" font-weight="600" fill="#2B8A62">session #c92f · persistent</text>
+        </g>
+
+        <!-- Row 1: Perched Bobbing Pixel Sprites (y=63..107) -->
+        <g class="bob-1"><g transform="translate(56, 69)"><use href="#sp-codex-2x"/></g></g>
+        <g class="bob-2"><g transform="translate(104, 75)"><use href="#sp-astra-24"/></g></g>
+        <g class="bob-3"><g transform="translate(144, 63)"><use href="#sp-cospan-2x"/></g></g>
+        <g class="bob-4"><g transform="translate(200, 75)"><use href="#sp-agy-2x"/></g></g>
+        <g class="bob-5"><g transform="translate(240, 75)"><use href="#sp-carbon-24"/></g></g>
+
+        <!-- Row 2: Two Selector Dropdown Pills (y=115..146) -->
+        <rect x="50" y="117" width="266" height="31" rx="9" fill="#201C16" fill-opacity="0.035"/>
+        <rect x="50" y="115" width="266" height="31" rx="9" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.09" stroke-width="1"/>
+        <path d="M63 127 a1.5 1.5 0 0 1 1.5-1.5 h3.8 l1.5 1.7 h5.7 a1.5 1.5 0 0 1 1.5 1.5 v6.3 a1.5 1.5 0 0 1-1.5 1.5 h-11 a1.5 1.5 0 0 1-1.5-1.5 z" fill="#D5CFC3" stroke="#8C867B" stroke-width="0.9"/>
+        <text x="84" y="134.5" class="mono" font-size="11.1" fill="#2C2A27">acme/payments · plan.md</text>
+        <path d="m298 129 3.2 3.2 3.2-3.2" fill="none" stroke="#8E887E" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <rect x="328" y="117" width="266" height="31" rx="9" fill="#201C16" fill-opacity="0.035"/>
+        <rect x="328" y="115" width="266" height="31" rx="9" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.09" stroke-width="1"/>
+        <path d="M342 130.5 a4.8 4.8 0 1 1 1.5 3.5 m-1.5-5.5 v2.3 h2.3" fill="none" stroke="#286A75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="359" y="134.5" font-size="11.3" font-weight="550" fill="#2C2A27">Second Brain · same session</text>
+        <path d="m576 129 3.2 3.2 3.2-3.2" fill="none" stroke="#8E887E" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <!-- Row 3: Snug Main Prompt Input Card (y=157..291, 22px bottom margin inside 323) -->
+        <rect x="49" y="161" width="546" height="131" rx="14" fill="#201C16" fill-opacity="0.035"/>
+        <rect x="50" y="159" width="544" height="130" rx="13" fill="#201C16" fill-opacity="0.045"/>
+        <rect x="50" y="157" width="544" height="130" rx="13" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.095" stroke-width="1"/>
+        <g class="s1-post-click">
+          <rect x="50" y="157" width="544" height="130" rx="13" fill="none" stroke="#2E9E7B" stroke-opacity="0.48" stroke-width="1.5"/>
+        </g>
+
+        <g clip-path="url(#prompt-line-clip)">
+          <text x="68" y="191.5" font-size="13.4" fill="#1C1B19"><tspan class="mono" font-size="12.9" font-weight="700" fill="#286A75">$cospan:agy</tspan> Ask carbon to stress-test plan.md &amp; crash recovery</text>
+          <rect class="s1-curtain" x="67" y="173" width="495" height="28" fill="#FFFFFF"/>
+          <g class="s1-caret-move">
+            <g class="s1-caret-vis">
+              <rect class="caret-blink" x="68" y="178" width="2" height="16.5" rx="0.8" fill="#D4714E"/>
+            </g>
+          </g>
+        </g>
+
+        <g class="s1-post-click">
+          <text x="68" y="214.5" class="mono" font-size="10.2" fill="#2B8A62">✓ Session #c92f opened → follow-up turns reuse memory via continue</text>
+        </g>
+
+        <rect x="68" y="246" width="222" height="26" rx="7" fill="#F5F2EB" stroke="#1C1B19" stroke-opacity="0.078" stroke-width="1"/>
+        <text x="79" y="262.8" class="mono" font-size="10.4" font-weight="500" fill="#57534C">agy/carbon · high (2nd brain)</text>
+        <path d="m274 257.6 2.8 2.8 2.8-2.8" fill="none" stroke="#7A756C" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <circle class="s1-click-ripple" cx="561" cy="259" r="15" fill="none" stroke="#2E9E7B" stroke-width="1.8"/>
+        <g class="s1-btn-press">
+          <g class="s1-pre-click">
+            <rect x="546" y="244" width="30" height="30" rx="8" fill="#D4714E"/>
+            <path d="M561 264.5 v-11 m-4.5 4.5 4.5-4.5 4.5 4.5" fill="none" stroke="#FFFFFF" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+          <g class="s1-post-click">
+            <rect x="546" y="244" width="30" height="30" rx="8" fill="#2E9E7B"/>
+            <path d="m555.5 259.4 3.6 3.6 6.8-7.0" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </g>
+
+        <g class="s1-hand-glide">
+          <use href="#pixel-hand"/>
+        </g>
+      </g>
+
+      <rect x="24.5" y="19.5" width="595" height="303" rx="14.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="1"/>
+      <rect x="24" y="19" width="596" height="304" rx="15" fill="none" stroke="#1C1B19" stroke-opacity="0.095" stroke-width="1"/>
+    </g>
+
+    <!-- ===================================================================
+         SCENE 2: TIGHT, ZERO-HOLLOW-PADDING DUAL DESKTOP WINDOWS (y=55..329)
+         =================================================================== -->
+
+    <!-- TOP TACTILE SESSION PILL (x=72..572, y=10..45) -->
+    <g class="scene2-top-in">
+      <use href="#top-pill-shadow"/>
+      <rect x="72" y="10" width="500" height="35" rx="17.5" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.10" stroke-width="1"/>
+      <g class="sb-top-t2">
+        <rect x="72" y="10" width="500" height="35" rx="17.5" fill="#FFFFFF" stroke="#286A75" stroke-opacity="0.38" stroke-width="1.2"/>
+      </g>
+      <g class="sb-top-done">
+        <rect x="72" y="10" width="500" height="35" rx="17.5" fill="#FFFFFF" stroke="#2E9E7B" stroke-opacity="0.42" stroke-width="1.2"/>
+      </g>
+
+      <g transform="translate(88, 15.5)"><use href="#ic-cospan"/></g>
+      <text x="115" y="31.5" class="mono" font-size="10.9" font-weight="700" fill="#1C1B19">Session #c92f</text>
+      <circle cx="212" cy="27.5" r="1.5" fill="#9E988E"/>
+
+      <g class="sb-top-t1">
+        <text x="223" y="31.4" font-size="11.0" font-weight="550" fill="#57534C">Turn 1 · <tspan class="mono" font-weight="650" fill="#5C5096">send</tspan> to Second Brain</text>
+        <rect x="466" y="17.5" width="92" height="20" rx="10" fill="#F5F2EB" stroke="#1C1B19" stroke-opacity="0.08" stroke-width="1"/>
+        <text x="512" y="31.0" text-anchor="middle" class="mono" font-size="9.2" font-weight="600" fill="#57534C">persistent</text>
+      </g>
+
+      <g class="sb-top-t2">
+        <text x="223" y="31.4" font-size="11.0" font-weight="650" fill="#1C1B19">↻ Turn 2 · <tspan class="mono" fill="#286A75">continue</tspan> (memory kept)</text>
+        <rect x="458" y="17.5" width="100" height="20" rx="10" fill="#EBF3F4" stroke="#286A75" stroke-opacity="0.28" stroke-width="1"/>
+        <text x="508" y="31.0" text-anchor="middle" class="mono" font-size="9.1" font-weight="650" fill="#286A75">0 re-briefing</text>
+      </g>
+
+      <g class="sb-top-done">
+        <text x="223" y="31.4" font-size="11.0" font-weight="650" fill="#1C1B19">✓ 2-turn architectural spar converged</text>
+        <rect x="468" y="17.5" width="90" height="20" rx="10" fill="#EAF5F0" stroke="#2E9E7B" stroke-opacity="0.34" stroke-width="1"/>
+        <text x="513" y="31.0" text-anchor="middle" class="mono" font-size="9.2" font-weight="650" fill="#237452">✓ synced</text>
       </g>
     </g>
 
-    <!-- Enter Keycap Flash -->
-    <g class="enter-pill" opacity="0">
-      <rect x="488" y="60" width="28" height="17" fill="#7356F1" shape-rendering="crispEdges"/>
-      <text x="502" y="72" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">⏎</text>
-    </g>
+    <!-- DUAL DESKTOP WINDOWS (y=55..329, h=274px SNUG!) -->
+    <g class="scene2-body-in">
+      <!-- Crossbar Traces Across 68px Desk Gutter (x=288..356) -->
+      <line x1="288" y1="134" x2="356" y2="134" stroke="#2C2A27" stroke-opacity="0.24" stroke-width="1.8" stroke-dasharray="3 2.5"/>
+      <line x1="288" y1="252" x2="356" y2="252" stroke="#286A75" stroke-opacity="0.34" stroke-width="1.8" stroke-dasharray="3 2.5"/>
 
-    <!-- Row 2: Session Chips (Turn 1 + Multi-Turn Continuation) -->
-    <g class="c1-run" opacity="0">
-      <rect x="34" y="84" width="244" height="22" fill="#122138" stroke="#1A73E8" stroke-width="1" shape-rendering="crispEdges"/>
-      <text y="99" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4">
-        <tspan class="spin-dot" x="43" fill="#79C0FF" font-weight="700">◌</tspan>
-        <tspan x="58" fill="#E6EDF3" font-weight="600">agy-9c1e</tspan>
-        <tspan x="118" fill="#8B949E">· carbon</tspan>
-        <tspan x="224" fill="#79C0FF">turn 1</tspan>
-      </text>
-    </g>
-    <g class="c1-done" opacity="1">
-      <rect x="34" y="84" width="244" height="22" fill="#102923" stroke="#2EA043" stroke-width="1" shape-rendering="crispEdges"/>
-      <text y="99" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4">
-        <tspan x="43" fill="#3FB950" font-weight="700">✓</tspan>
-        <tspan x="58" fill="#F0F6FC" font-weight="600">agy-9c1e</tspan>
-        <tspan x="118" fill="#8B949E">· turn 1</tspan>
-        <tspan x="190" fill="#56D364" font-weight="700">Route B: WAL</tspan>
-      </text>
-    </g>
+      <!-- Center Matte COSPAN Bridge Chip (x=296..348, y=172..214) -->
+      <rect x="294" y="176" width="56" height="42" rx="11" fill="#221E18" fill-opacity="0.12"/>
+      <g clip-path="url(#mid-hub-clip)">
+        <rect x="296" y="172" width="52" height="42" rx="10" fill="#181817"/>
+        <rect x="296" y="172" width="21" height="2.2" fill="#2E9E7B"/>
+        <rect x="317" y="172" width="10" height="2.2" fill="#E5C148"/>
+        <rect x="327" y="172" width="21" height="2.2" fill="#3A8FD6"/>
+      </g>
+      <rect x="296" y="172" width="52" height="42" rx="10" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1"/>
+      <g transform="translate(312, 176.5)"><use href="#ic-cospan"/></g>
+      <text x="322" y="207.5" text-anchor="middle" class="mono" font-size="8.6" font-weight="700" fill="#EDEAE2">↻ #c92f</text>
 
-    <!-- Companion Turn 2 Chip in same session -->
-    <g class="c2-run" opacity="0">
-      <rect x="288" y="84" width="226" height="22" fill="#122138" stroke="#1A73E8" stroke-width="1" shape-rendering="crispEdges"/>
-      <text y="99" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4">
-        <tspan class="spin-dot" x="297" fill="#79C0FF" font-weight="700">◌</tspan>
-        <tspan x="312" fill="#E6EDF3" font-weight="600">turn 2</tspan>
-        <tspan x="358" fill="#8B949E">resumed</tspan>
-        <tspan x="450" fill="#79C0FF">verify</tspan>
-      </text>
-    </g>
-    <g class="c2-done" opacity="1">
-      <rect x="288" y="84" width="226" height="22" fill="#102923" stroke="#2EA043" stroke-width="1" shape-rendering="crispEdges"/>
-      <text y="99" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4">
-        <tspan x="297" fill="#3FB950" font-weight="700">✓</tspan>
-        <tspan x="312" fill="#F0F6FC" font-weight="600">turn 2</tspan>
-        <tspan x="358" fill="#8B949E">resumed</tspan>
-        <tspan x="434" fill="#56D364" font-weight="700">0 locks</tspan>
-      </text>
-    </g>
+      <!-- Live On-Wire Square Packets -->
+      <g class="pkt-t1-out"><use href="#pkt-indigo"/></g>
+      <g class="pkt-t1-ret"><use href="#pkt-teal"/></g>
+      <g class="pkt-t2-out"><use href="#pkt-indigo"/></g>
+      <g class="pkt-t2-ret"><use href="#pkt-sage"/></g>
 
-    <!-- Row 3: Concurrent Astra Local Audit (Non-blocking) -->
-    <g class="local-run" opacity="0">
-      <text x="34" y="125" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11" fill="#C9D1D9">
-        <tspan class="spin-dot" fill="#B4A2FF">●</tspan> Meanwhile in Astra: auditing <tspan fill="#B4A2FF">14 SQL callers</tspan>...
-      </text>
-    </g>
-    <g class="local-done" opacity="1">
-      <text x="34" y="125" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8B949E">
-        <tspan fill="#3FB950" font-weight="700">✓</tspan> Audited <tspan fill="#C9D1D9">14 SQL callers locally</tspan> (unblocked)
-      </text>
-    </g>
+      <!-- ===============================================================
+           LEFT WINDOW: MATTE CODEX · ASTRA TERMINAL (y=55..329, h=274)
+           =============================================================== -->
+      <use href="#left-term-shadow"/>
+      <rect x="20" y="55" width="268" height="274" rx="14" fill="#141413"/>
 
-    <!-- Row 4: Multi-Turn Auto-Continue Delta in Same Session -->
-    <g class="cont-line" opacity="1">
-      <text x="34" y="147" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.6" fill="#C9D1D9">
-        <tspan fill="#79C0FF" font-weight="700">◆</tspan> Auto-continue <tspan fill="#79C0FF" font-weight="600">agy-9c1e</tspan> <tspan fill="#58A6FF">──▶</tspan> <tspan fill="#E2D9FF">"Verify crash recovery on WAL replay"</tspan>
-      </text>
-    </g>
+      <g clip-path="url(#left-term-clip)">
+        <rect x="20" y="55" width="268" height="31" fill="#1C1C1A"/>
+        <line x1="20" y1="86" x2="288" y2="86" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
 
-    <!-- Row 5: Async Wakeup & Verified Architecture Card -->
-    <g class="wakeup-card" opacity="1">
-      <rect x="34" y="160" width="480" height="82" fill="#161B28" shape-rendering="crispEdges"/>
-      <rect x="34" y="160" width="3" height="82" fill="#00C48C" shape-rendering="crispEdges"/>
-      <text x="46" y="179" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11.1" font-weight="700" fill="#F0F6FC">
-        <tspan fill="#00C48C">◆</tspan> Async wakeup (turn 2 done) · Verified Route B:
-      </text>
-      <text y="201" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.9">
-        <tspan x="46" fill="#79C0FF" font-weight="700">1.</tspan>
-        <tspan x="66" fill="#E6EDF3">Replace dual-write with append-only shadow WAL</tspan>
-      </text>
-      <text y="223" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.9">
-        <tspan x="46" fill="#79C0FF" font-weight="700">2.</tspan>
-        <tspan x="66" fill="#C9D1D9">Resume from last checkpoint cursor on crash</tspan>
-      </text>
+        <circle cx="36" cy="70.5" r="3.4" fill="#EB6A5E"/>
+        <circle cx="47" cy="70.5" r="3.4" fill="#F4BE4F"/>
+        <circle cx="58" cy="70.5" r="3.4" fill="#61C454"/>
 
-      <!-- Bottom Follow-up Prompt -->
-      <text x="34" y="269" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11.5" fill="#B4A2FF" font-weight="700">❯</text>
-      <rect class="cursor-bot" x="48" y="257" width="7" height="14" fill="#B4A2FF" shape-rendering="crispEdges"/>
-      <text x="61" y="269" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11" fill="#6E7681">Implement Route B in src/sync.ts?</text>
-    </g>
-  </g>
+        <g transform="translate(70, 60.5)"><use href="#ic-codex"/></g>
+        <text x="93" y="74.2" class="mono" font-size="10.7" font-weight="650" fill="#F4F1EA">codex</text>
+        <g transform="translate(132, 64.5)"><use href="#ic-astra-12"/></g>
+        <text x="148" y="74.2" class="mono" font-size="10.1" font-weight="550" fill="#CEC4F2">astra</text>
+        <text x="276" y="74.2" text-anchor="end" class="mono" font-size="9.1" fill="#8E8A82">host CLI</text>
 
-  <!-- ===================================================================== -->
-  <!-- CENTER BRIDGE: Bidirectional Multi-Turn Cospan Switch                 -->
-  <!-- ===================================================================== -->
-  <g shape-rendering="crispEdges">
-    <!-- Left wire: Codex Violet -->
-    <rect x="530" y="155" width="40" height="3" fill="#7356F1"/>
-    <!-- Right wire: Antigravity Blue -->
-    <rect x="570" y="155" width="40" height="3" fill="#1A73E8"/>
+        <!-- Turn 1 CLI Block (y=96..172, h=76px SNUG!) -->
+        <g class="t1-ask">
+          <rect x="31" y="96" width="246" height="76" rx="9" fill="#1B1C19" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1"/>
+          <text x="42" y="112.5" class="mono" font-size="9.2" font-weight="650" fill="#CEC4F2">❯ $cospan:agy send</text>
+          <text x="266" y="112.5" text-anchor="end" class="mono" font-size="8.8" fill="#8E8A82">plan.md</text>
 
-    <!-- Port pins -->
-    <rect x="528" y="149" width="5" height="14" fill="#202124"/>
-    <rect x="529" y="151" width="3" height="10" fill="#7356F1"/>
+          <text x="42" y="131.5" font-size="11.3" font-weight="600" fill="#F4F1EA">“Any blind spots in our</text>
+          <text x="42" y="147.0" font-size="11.3" font-weight="600" fill="#F4F1EA">dual-writer cache plan?”</text>
+          <text x="42" y="162.5" class="mono" font-size="8.9" fill="#8E8A82">→ dispatched in background</text>
+        </g>
 
-    <rect x="607" y="149" width="5" height="14" fill="#202124"/>
-    <rect x="608" y="151" width="3" height="10" fill="#1A73E8"/>
-  </g>
+        <!-- Turn 2 CLI Block (y=181..261, h=80px SNUG! Tight 18px rhythm!) -->
+        <g class="t2-ask">
+          <rect x="31" y="181" width="246" height="80" rx="9" fill="#1B1C19" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1"/>
+          <rect x="31" y="189" width="2.5" height="64" rx="1.2" fill="#6ECF9A"/>
+          <text x="42" y="198.0" class="mono" font-size="9.2" font-weight="650" fill="#7AD6A4">❯ $cospan:agy continue #c92f</text>
 
-  <!-- Animated Multi-Turn Packets (drawn beneath Cospan switch) -->
-  <g shape-rendering="crispEdges">
-    <!-- Turn 1 Outbound: Violet -> Blue -->
-    <g class="pkt-out1a" opacity="0">
-      <rect x="533" y="151" width="12" height="10" fill="#7356F1"/>
-      <rect x="535" y="153" width="8" height="6" fill="#FFFFFF"/>
-    </g>
-    <g class="pkt-out1b" opacity="0">
-      <rect x="572" y="151" width="12" height="10" fill="#1A73E8"/>
-      <rect x="574" y="153" width="8" height="6" fill="#FFFFFF"/>
-    </g>
-    <!-- Turn 1 Return -->
-    <g class="pkt-ret1" opacity="0">
-      <rect x="595" y="151" width="12" height="10" fill="#00C48C"/>
-      <rect x="597" y="153" width="8" height="6" fill="#FFFFFF"/>
-    </g>
-    <!-- Turn 2 Outbound (`continue`): Violet -> Blue -->
-    <g class="pkt-out2a" opacity="0">
-      <rect x="533" y="151" width="12" height="10" fill="#7356F1"/>
-      <rect x="535" y="153" width="8" height="6" fill="#FFFFFF"/>
-    </g>
-    <g class="pkt-out2b" opacity="0">
-      <rect x="572" y="151" width="12" height="10" fill="#1A73E8"/>
-      <rect x="574" y="153" width="8" height="6" fill="#FFFFFF"/>
-    </g>
-    <!-- Turn 2 Return -->
-    <g class="pkt-ret2" opacity="0">
-      <rect x="595" y="151" width="12" height="10" fill="#00C48C"/>
-      <rect x="597" y="153" width="8" height="6" fill="#FFFFFF"/>
-    </g>
+          <text x="42" y="217.0" font-size="11.3" font-weight="600" fill="#F4F1EA">“What if single-writer WAL</text>
+          <text x="42" y="232.5" font-size="11.3" font-weight="600" fill="#F4F1EA">crashes mid-flush?”</text>
+          <text x="42" y="249.5" class="mono" font-size="8.9" fill="#A8A49C">↳ 0 files re-sent · builds on Turn 1</text>
+        </g>
 
-    <!-- Center Cospan pixel tile (above packets) -->
-    <rect x="557" y="143" width="26" height="26" fill="#202124"/>
-    <rect x="559" y="145" width="22" height="22" fill="#FFFFFF"/>
-  </g>
-  <g transform="translate(559, 145) scale(1.1000)"><g shape-rendering="crispEdges">
-    <g fill="#3B35B5">
-      <rect x="3" y="1" width="14" height="1"/>
-      <rect x="2" y="2" width="16" height="1"/>
-      <rect x="0" y="3" width="20" height="4"/>
-      <rect x="5" y="7" width="10" height="1"/>
-      <rect x="7" y="8" width="6" height="1"/>
-      <rect x="8" y="9" width="4" height="1"/>
-      <rect x="9" y="10" width="2" height="1"/>
-      <rect x="0" y="13" width="2" height="1"/>
-      <rect x="18" y="13" width="2" height="1"/>
-      <rect x="0" y="14" width="4" height="1"/>
-      <rect x="16" y="14" width="4" height="1"/>
-      <rect x="0" y="15" width="5" height="1"/>
-      <rect x="15" y="15" width="5" height="1"/>
-      <rect x="0" y="16" width="6" height="1"/>
-      <rect x="14" y="16" width="6" height="1"/>
-      <rect x="1" y="17" width="5" height="1"/>
-      <rect x="14" y="17" width="5" height="1"/>
-      <rect x="2" y="18" width="5" height="1"/>
-      <rect x="13" y="18" width="5" height="1"/>
-      <rect x="3" y="19" width="4" height="1"/>
-      <rect x="13" y="19" width="4" height="1"/>
-    </g>
-    <g fill="#4C46CC">
-      <rect x="3" y="0" width="14" height="1"/>
-      <rect x="2" y="1" width="1" height="1"/>
-      <rect x="17" y="1" width="1" height="1"/>
-      <rect x="1" y="2" width="1" height="1"/>
-      <rect x="18" y="2" width="1" height="1"/>
-    </g>
-    <g fill="#00C48C">
-      <rect x="0" y="7" width="5" height="1"/>
-      <rect x="0" y="8" width="7" height="1"/>
-      <rect x="0" y="9" width="8" height="1"/>
-      <rect x="0" y="10" width="9" height="1"/>
-      <rect x="0" y="11" width="10" height="1"/>
-      <rect x="0" y="12" width="9" height="1"/>
-      <rect x="2" y="13" width="6" height="1"/>
-      <rect x="4" y="14" width="4" height="1"/>
-      <rect x="5" y="15" width="3" height="1"/>
-      <rect x="6" y="16" width="1" height="2"/>
-    </g>
-    <g fill="#00B4FF">
-      <rect x="15" y="7" width="5" height="1"/>
-      <rect x="13" y="8" width="7" height="1"/>
-      <rect x="12" y="9" width="8" height="1"/>
-      <rect x="11" y="10" width="9" height="1"/>
-      <rect x="10" y="11" width="10" height="1"/>
-      <rect x="11" y="12" width="9" height="1"/>
-      <rect x="12" y="13" width="6" height="1"/>
-      <rect x="12" y="14" width="4" height="1"/>
-      <rect x="12" y="15" width="3" height="1"/>
-      <rect x="13" y="16" width="1" height="2"/>
-    </g>
-    <g fill="#FFE03D">
-      <rect x="9" y="12" width="2" height="1"/>
-      <rect x="8" y="13" width="4" height="3"/>
-      <rect x="7" y="16" width="6" height="4"/>
-    </g>
-  </g></g>
-
-  <!-- ===================================================================== -->
-  <!-- RIGHT PEER SESSION: agy · gemini-4-carbon (2 Turns in `agy-9c1e`)     -->
-  <!-- ===================================================================== -->
-  <path d="M620,20 H900 V23 H903 V26 H906 V294 H903 V297 H900 V300 H620 V297 H617 V294 H614 V26 H617 V23 H620 Z" fill="#D8DEE4" shape-rendering="crispEdges"/>
-  <path d="M616,16 H896 V19 H899 V22 H902 V290 H899 V293 H896 V296 H616 V293 H613 V290 H610 V22 H613 V19 H616 Z" fill="#202124" shape-rendering="crispEdges"/>
-  <g clip-path="url(#peer-clip)">
-    <rect x="610" y="16" width="292" height="280" fill="#0F141B"/>
-    <rect x="610" y="16" width="292" height="3" fill="#1A73E8" shape-rendering="crispEdges"/>
-    <rect x="610" y="19" width="292" height="33" fill="#171E29"/>
-    <rect x="610" y="52" width="292" height="1" fill="#293241" shape-rendering="crispEdges"/>
-
-    <g transform="translate(622, 27) scale(1.0625)"><g shape-rendering="crispEdges"><g fill="#3D85FC"><rect x="9" y="8" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="10" y="10" width="2" height="1"/><rect x="11" y="11" width="2" height="1"/><rect x="12" y="12" width="2" height="1"/></g><g fill="#64B6F5"><rect x="6" y="8" width="1" height="1"/><rect x="4" y="10" width="2" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="2" y="12" width="2" height="1"/></g><g fill="#85C64E"><rect x="5" y="4" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="4" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/></g><g fill="#F6912E"><rect x="7" y="2" width="2" height="1"/><rect x="7" y="3" width="2" height="1"/><rect x="7" y="4" width="2" height="1"/><rect x="8" y="5" width="1" height="1"/></g><g fill="#955FA5"><rect x="9" y="6" width="3" height="1"/><rect x="11" y="7" width="1" height="1"/><rect x="11" y="8" width="1" height="1"/></g><g fill="#EF5441"><rect x="9" y="3" width="1" height="1"/><rect x="9" y="4" width="2" height="1"/><rect x="9" y="5" width="2" height="1"/></g><g fill="#6C73D8"><rect x="9" y="7" width="2" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="12" y="10" width="1" height="1"/></g><g fill="#D9B031"><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g><g fill="#43AEAA"><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="2" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="2" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="3" y="11" width="1" height="1"/></g></g></g>
-    <text x="644" y="40" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#F0F6FC">agy</text>
-    <text x="670" y="40" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.4" fill="#79C0FF">· gemini-4-carbon</text>
-
-    <!-- Status Pills: IDLE -> TURN 1 · BRAIN -> TURN 2 · RESUMED -> ✓ VERIFIED -->
-    <g class="b-idle" opacity="0">
-      <rect x="846" y="27" width="46" height="16" fill="#222A38" shape-rendering="crispEdges"/>
-      <text x="869" y="38.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.2" font-weight="700" fill="#8B949E">IDLE</text>
-    </g>
-    <g class="b-t1" opacity="0">
-      <rect x="800" y="27" width="92" height="16" fill="#143261" shape-rendering="crispEdges"/>
-      <text x="846" y="38.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="8.9" font-weight="700" fill="#79C0FF">TURN 1 · BRAIN</text>
-    </g>
-    <g class="b-t2" opacity="0">
-      <rect x="792" y="27" width="100" height="16" fill="#1D3B6E" shape-rendering="crispEdges"/>
-      <text x="842" y="38.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="8.7" font-weight="700" fill="#A5D6FF">TURN 2 · RESUMED</text>
-    </g>
-    <g class="b-done" opacity="1">
-      <rect x="820" y="27" width="72" height="16" fill="#123D31" shape-rendering="crispEdges"/>
-      <text x="856" y="38.5" text-anchor="middle" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="9.0" font-weight="700" fill="#56D364">✓ VERIFIED</text>
-    </g>
-
-    <!-- Idle View -->
-    <g class="p-idle" opacity="0">
-      <text x="624" y="90" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="11" fill="#6E7681">$ agy --headless --readonly</text>
-      <text x="624" y="112" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.5" fill="#484F58">second-brain slot standing by...</text>
-    </g>
-
-    <!-- Active 2-Turn Peer Session (`agy-9c1e`) -->
-    <g class="p-act" opacity="1">
-      <text x="624" y="70" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#8B949E">
-        session: <tspan fill="#79C0FF" font-weight="600">agy-9c1e</tspan> <tspan fill="#6E7681">(readonly)</tspan>
-      </text>
-
-      <!-- Turn 1 -->
-      <text class="t1-l1" opacity="1" x="624" y="93" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.5" fill="#C9D1D9">
-        <tspan fill="#79C0FF">▸</tspan> read docs/plan.md &amp; src/sync.ts
-      </text>
-      <text class="t1-l2" opacity="1" x="624" y="114" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.5" fill="#C9D1D9">
-        <tspan fill="#79C0FF">▸</tspan> trace retry lock ordering
-      </text>
-      <g class="t1-box" opacity="1">
-        <rect x="624" y="125" width="264" height="40" fill="#142236" shape-rendering="crispEdges"/>
-        <rect x="624" y="125" width="2" height="40" fill="#1A73E8" shape-rendering="crispEdges"/>
-        <text x="632" y="141" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#FFA657">
-          <tspan font-weight="700">★</tspan> Dual-write deadlocks under retry;
-        </text>
-        <text x="644" y="157" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.3" fill="#79C0FF">
-          propose WAL replay ──▶ sent
-        </text>
+        <!-- Snug Bottom Unblocked Status Strip (y=271..317, h=46px -> 36px at y=281..317? Wait: y=271..316, h=45 -> let's use h=42 at y=274..316!) -->
+        <rect x="31" y="274" width="246" height="43" rx="8.5" fill="#1B1C19" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+        <g class="host-strip-work">
+          <text x="42" y="291.5" class="mono" font-size="9.0" fill="#B5B1A8">● Host unblocked · editing plan.md</text>
+          <rect x="42" y="302" width="224" height="4.2" rx="2.1" fill="#2A2A27"/>
+          <rect class="host-prog-fill" x="42" y="302" width="224" height="4.2" rx="2.1" fill="#CEC4F2"/>
+        </g>
+        <g class="host-strip-done">
+          <rect x="31" y="274" width="246" height="43" rx="8.5" fill="#1B1C19" stroke="#7AD6A4" stroke-opacity="0.40" stroke-width="1"/>
+          <text x="42" y="292.5" font-size="10.6" font-weight="650" fill="#7AD6A4">✓ plan.md v2 locked &amp; verified</text>
+          <text x="42" y="307.5" class="mono" font-size="8.9" fill="#A8A49C">2 turns converged · ready to code</text>
+        </g>
       </g>
 
-      <!-- Turn 2 (resumed in same session agy-9c1e) -->
-      <text class="t2-div" opacity="1" x="624" y="188" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.1" font-weight="700" fill="#58A6FF">
-        ── turn 2 (resumed agy-9c1e) ────
-      </text>
-      <text class="t2-l1" opacity="1" x="624" y="211" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.2" fill="#C9D1D9">
-        <tspan fill="#79C0FF">▸</tspan> verify cursor checkpoint idempotency
-      </text>
-      <text class="t2-l2" opacity="1" x="624" y="232" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.2" fill="#C9D1D9">
-        <tspan fill="#79C0FF">▸</tspan> simulate mid-flush crash replay
-      </text>
-      <text class="t2-l3" opacity="1" x="624" y="256" font-family="ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace" font-size="10.6" font-weight="700" fill="#56D364">
-        ✓ Crash-safe · 0 lock contention
-      </text>
+      <rect x="20" y="55" width="268" height="274" rx="14" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1"/>
+
+      <!-- ===============================================================
+           RIGHT WINDOW: TACTILE PAPER-WHITE ANTIGRAVITY THREAD (y=55..329)
+           =============================================================== -->
+      <use href="#right-ide-shadow"/>
+      <rect x="356" y="55" width="268" height="274" rx="14" fill="#FCFBF8"/>
+
+      <g clip-path="url(#right-ide-clip)">
+        <rect x="356" y="86" width="268" height="243" fill="url(#paper-dots)"/>
+
+        <rect x="356" y="55" width="268" height="31" fill="#F4F1EA"/>
+        <line x1="356" y1="86" x2="624" y2="86" stroke="#1C1B19" stroke-opacity="0.075" stroke-width="1"/>
+
+        <circle cx="371" cy="70.5" r="3.4" fill="#EB6A5E"/>
+        <circle cx="382" cy="70.5" r="3.4" fill="#F4BE4F"/>
+        <circle cx="393" cy="70.5" r="3.4" fill="#61C454"/>
+
+        <rect x="403" y="60" width="146" height="21" rx="6.5" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.09" stroke-width="1"/>
+        <g transform="translate(409, 62.5)"><use href="#ic-agy"/></g>
+        <text x="427" y="74.1" font-size="10.4" font-weight="650" fill="#1C1B19">Antigravity</text>
+        <g transform="translate(489, 64.5)"><use href="#ic-carbon-14"/></g>
+        <text x="504" y="74.1" class="mono" font-size="9.8" font-weight="600" fill="#286A75">carbon</text>
+        <text x="613" y="74.1" text-anchor="end" class="mono" font-size="9.0" font-weight="600" fill="#6E6960">2nd brain</text>
+
+        <!-- Turn 1A: SNUG 36px Thinking Pill (NO empty tall box while thinking!) -->
+        <g class="t1-think-pill">
+          <rect x="367" y="98" width="246" height="36" rx="10" fill="#201C16" fill-opacity="0.03"/>
+          <rect x="367" y="96" width="246" height="36" rx="10" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.095" stroke-width="1"/>
+          <g transform="translate(380, 107)"><use href="#st-spin-teal"/></g>
+          <text x="400" y="118" class="mono" font-size="9.8" fill="#57534C">Auditing plan.md invariants…</text>
+        </g>
+
+        <!-- Turn 1B: SNUG 88px Critique Card (y=96..184) -->
+        <g class="t1-insight-card">
+          <rect x="367" y="98" width="246" height="88" rx="10.5" fill="#201C16" fill-opacity="0.035"/>
+          <rect x="367" y="96" width="246" height="88" rx="10.5" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.095" stroke-width="1"/>
+
+          <rect x="378" y="105" width="112" height="17" rx="5" fill="#FBF1EB" stroke="#D4714E" stroke-opacity="0.28" stroke-width="1"/>
+          <text x="434" y="116.8" text-anchor="middle" class="mono" font-size="8.6" font-weight="650" fill="#B85C3C">Turn 1 · Blind spot</text>
+
+          <text x="378" y="139" font-size="11.5" font-weight="650" fill="#1C1B19">Dual writers risk split-brain</text>
+
+          <rect x="378" y="149" width="224" height="25" rx="6" fill="#F4F1EA" stroke="#1C1B19" stroke-opacity="0.065" stroke-width="1"/>
+          <rect x="378" y="152" width="2.5" height="19" rx="1.2" fill="#286A75"/>
+          <text x="389" y="165.0" class="mono" font-size="9.3" font-weight="600" fill="#2C2A27">Route → single-writer WAL log</text>
+        </g>
+
+        <!-- Tactile Memory Connector (y=184..214, h=30px tight!) -->
+        <g class="mem-link">
+          <line x1="490" y1="184" x2="490" y2="215" stroke="#2E9E7B" stroke-width="1.6"/>
+          <rect x="421" y="190" width="138" height="19" rx="9.5" fill="#FFFFFF" stroke="#2E9E7B" stroke-opacity="0.38" stroke-width="1"/>
+          <text x="490" y="202.8" text-anchor="middle" class="mono" font-size="8.7" font-weight="650" fill="#237452">↻ memory kept (#c92f)</text>
+        </g>
+
+        <!-- Turn 2A: SNUG 36px Verifying Pill (Replaces the tall hollow box Keli boxed in red!) -->
+        <g class="t2-think-pill">
+          <rect x="367" y="217" width="246" height="36" rx="10" fill="#201C16" fill-opacity="0.03"/>
+          <rect x="367" y="215" width="246" height="36" rx="10" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.095" stroke-width="1"/>
+          <g transform="translate(380, 226)"><use href="#st-spin-teal"/></g>
+          <text x="400" y="237" class="mono" font-size="9.8" fill="#57534C">Verifying WAL mid-flush crash…</text>
+        </g>
+
+        <!-- Turn 2B: SNUG 102px Proof Card (y=215..317, exact bottom baseline alignment y=317 with Left Window!) -->
+        <g class="t2-verified-card">
+          <rect x="367" y="217" width="246" height="102" rx="10.5" fill="#201C16" fill-opacity="0.035"/>
+          <rect x="367" y="215" width="246" height="102" rx="10.5" fill="#FFFFFF" stroke="#1C1B19" stroke-opacity="0.095" stroke-width="1"/>
+
+          <rect x="378" y="224" width="122" height="17" rx="5" fill="#EAF5F0" stroke="#2E9E7B" stroke-opacity="0.30" stroke-width="1"/>
+          <text x="439" y="235.8" text-anchor="middle" class="mono" font-size="8.6" font-weight="650" fill="#237452">Turn 2 · Crash-safe</text>
+
+          <text x="378" y="258" font-size="11.5" font-weight="650" fill="#1C1B19">Idempotent tail-truncation</text>
+
+          <rect x="378" y="269" width="224" height="37" rx="6" fill="#F4F1EA" stroke="#1C1B19" stroke-opacity="0.065" stroke-width="1"/>
+          <rect x="378" y="273" width="2.5" height="29" rx="1.2" fill="#2D6650"/>
+          <text x="389" y="284.5" class="mono" font-size="9.2" font-weight="650" fill="#237452">✓ CRC drops partial tail frame</text>
+          <text x="389" y="298.5" class="mono" font-size="8.8" fill="#5E5950">0 data loss · 0 host context bloat</text>
+        </g>
+      </g>
+
+      <rect x="356.5" y="55.5" width="267" height="273" rx="13.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="1"/>
+      <rect x="356" y="55" width="268" height="274" rx="14" fill="none" stroke="#1C1B19" stroke-opacity="0.095" stroke-width="1"/>
     </g>
   </g>
 
-  <!-- ===================================================================== -->
-  <!-- FOOTER CAPTION STRIP: Icon + One-Sentence Summary                     -->
-  <!-- ===================================================================== -->
-  <g shape-rendering="crispEdges">
-    <path d="M26,313 H898 V315 H901 V318 H904 V339 H901 V342 H898 V344 H26 V342 H23 V339 H20 V318 H23 V315 H26 Z" fill="#E2E6EC"/>
-    <path d="M24,310 H896 V312 H899 V315 H902 V337 H899 V340 H896 V342 H24 V340 H21 V337 H18 V315 H21 V312 H24 Z" fill="#CBD0D6"/>
-    <path d="M25,311 H895 V313 H898 V316 H901 V336 H898 V339 H895 V341 H25 V339 H22 V336 H19 V316 H22 V313 H25 Z" fill="#FFFFFF"/>
-
-    <!-- Icon Badge: Multi-Turn Peer Consult (⇄) -->
-    <path d="M28,315 H46 V317 H48 V335 H46 V337 H28 V335 H26 V317 H28 Z" fill="#D8D2FB"/>
-    <path d="M29,316 H45 V318 H47 V334 H45 V336 H29 V334 H27 V318 H29 Z" fill="#F3F0FF"/>
-    <g transform="translate(29, 318)">
-      <!-- Codex node (left) & Antigravity node (right) -->
-      <rect x="0" y="2" width="4" height="4" fill="#7356F1"/>
-      <rect x="12" y="10" width="4" height="4" fill="#1A73E8"/>
-      <!-- Turn 1 arrow (left -> right) -->
-      <rect x="5" y="3" width="8" height="2" fill="#7356F1"/>
-      <rect x="11" y="1" width="2" height="6" fill="#7356F1"/>
-      <rect x="13" y="3" width="2" height="2" fill="#B4A2FF"/>
-      <!-- Turn 2 arrow (right -> left) -->
-      <rect x="3" y="11" width="8" height="2" fill="#00C48C"/>
-      <rect x="3" y="9" width="2" height="6" fill="#00C48C"/>
-      <rect x="1" y="11" width="2" height="2" fill="#79C0FF"/>
-    </g>
-
-    <!-- Inline Codex Pixel Logo (20x20 -> 16x16) -->
-    <g transform="translate(57, 318) scale(0.8000)">
-      <g fill="#B1A7FF"><rect x="6" y="1" width="4" height="1"/><rect x="5" y="2" width="6" height="1"/><rect x="5" y="3" width="10" height="1"/></g>
-      <g fill="#8FA2FF"><rect x="4" y="4" width="12" height="1"/><rect x="2" y="5" width="15" height="1"/><rect x="1" y="6" width="16" height="1"/><rect x="1" y="7" width="16" height="1"/></g>
-      <g fill="#6E89FF"><rect x="1" y="8" width="5" height="1"/><rect x="8" y="8" width="9" height="1"/><rect x="1" y="9" width="6" height="1"/><rect x="9" y="9" width="9" height="1"/><rect x="2" y="10" width="6" height="1"/><rect x="10" y="10" width="9" height="1"/><rect x="3" y="11" width="4" height="1"/><rect x="9" y="11" width="10" height="1"/></g>
-      <g fill="#5064FF"><rect x="3" y="12" width="3" height="1"/><rect x="8" y="12" width="3" height="1"/><rect x="15" y="12" width="4" height="1"/><rect x="3" y="13" width="16" height="1"/><rect x="3" y="14" width="15" height="1"/><rect x="4" y="15" width="12" height="1"/></g>
-      <g fill="#3941FF"><rect x="5" y="16" width="10" height="1"/><rect x="9" y="17" width="6" height="1"/><rect x="10" y="18" width="4" height="1"/></g>
-      <g fill="#FFFFFF"><rect x="6" y="8" width="2" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="8" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="6" y="12" width="2" height="1"/><rect x="11" y="12" width="4" height="1"/></g>
-    </g>
-
-    <!-- Inline Antigravity Pixel Logo (16x16 -> 18x18) -->
-    <g transform="translate(222, 317) scale(1.1250)">
-      <g fill="#3D85FC"><rect x="9" y="8" width="1" height="1"/><rect x="10" y="9" width="1" height="1"/><rect x="10" y="10" width="2" height="1"/><rect x="11" y="11" width="2" height="1"/><rect x="12" y="12" width="2" height="1"/></g>
-      <g fill="#64B6F5"><rect x="6" y="8" width="1" height="1"/><rect x="4" y="10" width="2" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="2" y="12" width="2" height="1"/></g>
-      <g fill="#85C64E"><rect x="5" y="4" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="4" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/></g>
-      <g fill="#F6912E"><rect x="7" y="2" width="2" height="1"/><rect x="7" y="3" width="2" height="1"/><rect x="7" y="4" width="2" height="1"/><rect x="8" y="5" width="1" height="1"/></g>
-      <g fill="#955FA5"><rect x="9" y="6" width="3" height="1"/><rect x="11" y="7" width="1" height="1"/><rect x="11" y="8" width="1" height="1"/></g>
-      <g fill="#EF5441"><rect x="9" y="3" width="1" height="1"/><rect x="9" y="4" width="2" height="1"/><rect x="9" y="5" width="2" height="1"/></g>
-      <g fill="#6C73D8"><rect x="9" y="7" width="2" height="1"/><rect x="10" y="8" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="12" y="10" width="1" height="1"/></g>
-      <g fill="#D9B031"><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g>
-      <g fill="#43AEAA"><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="2" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="2" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="3" y="11" width="1" height="1"/></g>
-    </g>
-  </g>
-  <text x="77" y="330" textLength="86" lengthAdjust="spacing" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#7356F1">GPT-6.3-Astra</text>
-  <text x="169" y="330" textLength="47" lengthAdjust="spacing" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#424A53">consults</text>
-  <text x="243" y="330" textLength="99" lengthAdjust="spacing" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#1A73E8">Gemini 4 Carbon</text>
-  <text x="348" y="330" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#424A53">across 2 turns to stress-test docs/plan.md &amp; verify crash safety.</text>
+  <!-- Subtle Outer Desk Frame Rim -->
+  <rect x="1" y="1" width="642" height="342" rx="16" fill="none" stroke="#1C1B19" stroke-opacity="0.11" stroke-width="1.2"/>
 </svg>

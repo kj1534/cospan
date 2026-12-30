@@ -426,3 +426,183 @@ test('direct deletion protects live workers but releases a reused PID without ca
     assert.equal(deleteBoardJob(owner, job.id).ok, true);
     assert.equal(fs.existsSync(spec), false);
   }));
+
+test('manual continuation links to a flow with the old block and new confirmation', async () => {
+  await withTempWorkspace(async ({ repo }) => {
+    const root = fs.realpathSync.native(repo);
+    const dir = path.join(workspaceTrajectoryDir(root), 'jobs');
+    fs.mkdirSync(dir, { recursive: true });
+    const spec = path.join(dir, 'flow.spec.json');
+    const at = (n) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+    fs.writeFileSync(spec, JSON.stringify({ flow_name: 'ship', prompt: 'Ship this' }));
+    fs.writeFileSync(
+      path.join(dir, 'flow.trace.json'),
+      JSON.stringify({
+        steps: [
+          { stage: 'review:eval0', jobId: 'old', verdict: 'blocked' },
+          {
+            stage: 'override',
+            role: 'host',
+            target: 'host',
+            resumeStage: 'review',
+            startedAt: at(2),
+          },
+          { stage: 'review:fix1', jobId: 'fix' },
+          { stage: 'review:eval1', jobId: 'new', verdict: 'pass' },
+        ],
+      })
+    );
+    const member = (id, stage, n) => ({
+      ...child,
+      id,
+      flow_stage: stage,
+      parent_job_id: flow.id,
+      started_at: at(n),
+      cwd: root,
+    });
+    seedTrajectory(root, [
+      { ...flow, spec_file: spec, cwd: root, started_at: at(2) },
+      member('old', 'review:eval0', 1),
+      member('fix', 'review:fix1', 3),
+      member('new', 'review:eval1', 4),
+      {
+        id: 'manual',
+        cwd: root,
+        started_at: at(5),
+        target: 'codex',
+        status: 'done',
+        continued_from: 'fix',
+        origin_flow_id: flow.id,
+      },
+    ]);
+    const jobs = listWorkspaceBoard(root).jobs;
+    assert.equal(jobs.find((j) => j.id === 'manual').origin_flow_id, flow.id);
+    await withBoardDom(async ({ CospanBoard, container }) => {
+      const board = CospanBoard.mount(container, {
+        host: 'agy',
+        fetchRepos: async () => listGlobalRepos([root]),
+        fetchBoard: async () => ({ jobs }),
+        fetchDetail: async (id) => readBoardJobDetail(root, id),
+      });
+      try {
+        await settle();
+        const cards = container.querySelectorAll('.cospan-task-summary');
+        assert.equal(cards.length, 2);
+        assert.match(cards[0].textContent, /Origin flow|来源流程/);
+        cards[0].click();
+        await settle();
+        container.querySelector('button.cospan-meta-chip').click();
+        await settle();
+        const stage = container.querySelector('.fp-stage');
+        assert.equal(stage.dataset.state, 'done');
+        assert.match(
+          stage.textContent,
+          /Blocked.*Host override.*Fix 1.*Pass|阻塞.*人工裁决.*修复 1.*通过/
+        );
+        assert.ok(
+          stage.querySelector('.fp-row.is-ghost .fp-label'),
+          'trace-only override row renders inside aligned .fp-row.is-ghost layout'
+        );
+        assert.equal(container.querySelector('.fp-result.is-blocked'), null);
+      } finally {
+        board.destroy();
+      }
+    });
+  });
+});
+
+test('retrying a parallel sibling keeps reused sibling blocked and preserves layout', async () => {
+  await withTempWorkspace(async ({ repo }) => {
+    const root = fs.realpathSync.native(repo);
+    const dir = path.join(workspaceTrajectoryDir(root), 'jobs');
+    fs.mkdirSync(dir, { recursive: true });
+    const spec = path.join(dir, 'flow.spec.json');
+    const at = (n) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+    fs.writeFileSync(spec, JSON.stringify({ flow_name: 'ship', prompt: 'Ship this' }));
+    fs.writeFileSync(
+      path.join(dir, 'flow.trace.json'),
+      JSON.stringify({
+        steps: [
+          { stage: 'plan', role: 'analyst-1', jobId: 'a1', checkpointIndex: 0, startedAt: at(1) },
+          {
+            stage: 'plan',
+            role: 'analyst-2',
+            jobId: 'a2',
+            checkpointIndex: 1,
+            status: 'error',
+            startedAt: at(1),
+          },
+          {
+            stage: 'review:eval0',
+            role: 'evaluator',
+            jobId: 'rev',
+            checkpointIndex: 2,
+            verdict: 'blocked',
+            startedAt: at(2),
+          },
+          {
+            stage: 'resume',
+            role: 'host',
+            target: 'host',
+            resumeStage: 'plan',
+            checkpointIndex: 1,
+            startedAt: at(3),
+          },
+          { stage: 'plan', role: 'analyst-2', jobId: 'a2b', checkpointIndex: 1, startedAt: at(4) },
+          {
+            stage: 'plan',
+            role: 'synthesizer',
+            jobId: 'syn',
+            checkpointIndex: 3,
+            startedAt: at(5),
+          },
+        ],
+      })
+    );
+    const member = (id, stage, role, n, status = 'done') => ({
+      ...child,
+      id,
+      flow_stage: stage,
+      flow_role: role,
+      parent_job_id: flow.id,
+      started_at: at(n),
+      status,
+      cwd: root,
+    });
+    seedTrajectory(root, [
+      { ...flow, spec_file: spec, cwd: root, status: 'attention', started_at: at(3) },
+      member('a1', 'plan', 'analyst-1', 1),
+      member('a2', 'plan', 'analyst-2', 1, 'error'),
+      member('rev', 'review:eval0', 'evaluator', 2),
+      member('a2b', 'plan', 'analyst-2', 4),
+      member('syn', 'plan', 'synthesizer', 5),
+    ]);
+    const jobs = listWorkspaceBoard(root).jobs;
+    await withBoardDom(async ({ CospanBoard, container }) => {
+      const board = CospanBoard.mount(container, {
+        host: 'agy',
+        fetchRepos: async () => listGlobalRepos([root]),
+        fetchBoard: async () => ({ jobs }),
+        fetchDetail: async (id) => readBoardJobDetail(root, id),
+      });
+      try {
+        await settle();
+        container.querySelector('.cospan-task-summary').click();
+        await settle();
+        const stages = [...container.querySelectorAll('.fp-stage')];
+        const plan = stages.find((s) => s.textContent.includes('plan'));
+        const review = stages.find((s) => s.textContent.includes('review'));
+        assert.equal(plan.dataset.state, 'done');
+        assert.ok(plan.querySelector('.fp-par'), 'resumed synthesize preserves parallel bracket');
+        assert.equal(
+          review.dataset.state,
+          'blocked',
+          'reused sibling review stays blocked instead of turning done by timestamp'
+        );
+        assert.ok(container.querySelector('.fp-result.is-blocked'));
+      } finally {
+        board.destroy();
+      }
+    });
+  });
+});

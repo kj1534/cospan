@@ -6,6 +6,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { COSPAN_BIN as BIN, FAKE_FILES } from '../helpers/paths.mjs';
 import { loadEffectiveConfig, loadJobRetentionLimit } from '../../src/runtime/targets/config.mjs';
+import { formatDirtyContext, gitPorcelain } from '../../src/runtime/jobs/envelope.mjs';
+import { timeoutRecovery } from '../../src/runtime/jobs/diagnostics.mjs';
 import { workspaceStateDir } from '../../src/runtime/jobs/store.mjs';
 import { withTempWorkspace } from '../helpers/sidebar.mjs';
 import { rmTree } from '../helpers/windows.mjs';
@@ -164,6 +166,58 @@ test('writable dirty context + workspace delta vs --readonly guard warning vs --
   }
 });
 
+test('workspace delta and dirty context print file names unescaped', () => {
+  const repo = makeTempGitRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'পুরনো নাম.md'), 'kept\n');
+    spawnSync('git', ['add', '-A'], { cwd: repo });
+    spawnSync('git', ['commit', '-q', '-m', 'add'], { cwd: repo });
+    spawnSync('git', ['mv', 'পুরনো নাম.md', '中文 name.md'], { cwd: repo });
+
+    const send = runCospan(['send', '--to', 'agy', '--json', '--prompt', 'Add a file'], {
+      cwd: repo,
+      env: { FAKE_AGY_TOUCH_FILE: 'রিপোর্ট final.md' },
+    });
+    const { job_id: id } = JSON.parse(send.stdout);
+    const out = runCospan(['wait', id, '--timeout', '10s'], { cwd: repo });
+    assert.equal(out.code, 0, out.stderr);
+    assert.ok(out.stdout.includes('- ?? রিপোর্ট final.md'), out.stdout);
+    assert.equal(
+      formatDirtyContext(gitPorcelain(repo)).split('\n').slice(1).join('\n'),
+      '  R  পুরনো নাম.md -> 中文 name.md\n  ?? রিপোর্ট final.md'
+    );
+  } finally {
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
+  }
+});
+
+test('--readonly warns when a job rewrites a file that was already dirty', () => {
+  const repo = makeTempGitRepo();
+  try {
+    fs.writeFileSync(path.join(repo, 'README.md'), 'user uncommitted\n');
+    fs.writeFileSync(path.join(repo, 'নোট new.md'), 'user untracked\n');
+    const run = (file) => {
+      const send = runCospan(
+        ['send', '--to', 'agy', '--readonly', '--json', '--prompt', 'Inspect only'],
+        { cwd: repo, env: { FAKE_AGY_TOUCH_FILE: file } }
+      );
+      const { job_id: id } = JSON.parse(send.stdout);
+      const out = runCospan(['wait', id, '--timeout', '10s'], { cwd: repo });
+      assert.equal(out.code, 0, out.stderr);
+      return out.stdout;
+    };
+
+    assert.match(run('README.md'), /\[cospan warning\][\s\S]*\n- M README\.md/);
+    assert.match(run('নোট new.md'), /\[cospan warning\][\s\S]*\n- \?\? নোট new\.md/);
+    // Writing the same bytes again is not a change.
+    assert.doesNotMatch(run('README.md'), /\[cospan warning\]/);
+  } finally {
+    rmTree(repo);
+    rmTree(`${repo}-cospan-cfg`);
+  }
+});
+
 test('cancel and resumable timeout (attention exit code 5)', () => {
   const repo = makeTempGitRepo();
   try {
@@ -200,13 +254,13 @@ test('cancel and resumable timeout (attention exit code 5)', () => {
 test('layered config (global -> trajectory -> workspace) and events.jsonl retention', () => {
   const repo = makeTempGitRepo();
   try {
-    // 1. Default config with zero files on disk: agy uses gemini-4-hydrogen-medium + unrestricted
+    // 1. Default config with zero files on disk: agy uses gemini-helium-medium + unrestricted
     const cfg0 = runCospan(['config', '--json'], { cwd: repo });
     assert.equal(cfg0.code, 0, cfg0.stderr);
     const parsed0 = JSON.parse(cfg0.stdout);
     assert.deepEqual(parsed0.loaded_files, []);
     assert.equal(parsed0.effective_config.permissions, 'unrestricted');
-    assert.equal(parsed0.effective_config.defaults.agy.model, 'gemini-4-hydrogen-medium');
+    assert.equal(parsed0.effective_config.defaults.agy.model, 'gemini-helium-medium');
     assert.ok(parsed0.trajectory_dir.includes(path.join('trajectories', path.basename(repo))));
 
     // 2. Initialize trajectory-level config and override agy default model
@@ -345,7 +399,7 @@ test('sparse config --init writes {} and config --json exposes override provenan
     assert.deepEqual(parsedSparse.loaded_files, [globalPath]);
     assert.deepEqual(parsedSparse.overrides, {});
     assert.deepEqual(parsedSparse.sources, [{ scope: 'global', path: globalPath, keys: [] }]);
-    assert.equal(parsedSparse.effective_config.defaults.agy.model, 'gemini-4-hydrogen-medium');
+    assert.equal(parsedSparse.effective_config.defaults.agy.model, 'gemini-helium-medium');
 
     // 3. Trajectory + workspace overrides report exact winning provenance
     const initTraj = runCospan(['config', '--init', '--trajectory', '--json'], { cwd: repo });
@@ -385,4 +439,47 @@ test('sparse config --init writes {} and config --json exposes override provenan
     rmTree(repo);
     rmTree(`${repo}-cospan-cfg`);
   }
+});
+
+test('help text and timeoutRecovery expose default/max turn timeout ceiling accurately', () => {
+  const help = runCospan(['--help'], { cwd: process.cwd() });
+  assert.equal(help.code, 0, help.stderr);
+  assert.match(
+    help.stdout,
+    /send \/ continue \/ restart: default 60m, max 120m per turn \(resume longer runs with `continue`\)/
+  );
+  assert.match(help.stdout, /ask: default 2m \| flow: default 120m, max 120m/);
+
+  const belowCeiling = timeoutRecovery({
+    id: 'codex-1',
+    target: 'codex',
+    timeout: '60m',
+    conversation_id: 'thr-1',
+  });
+  assert.equal(belowCeiling.suggested_timeout, '120m');
+  assert.equal(belowCeiling.at_timeout_ceiling, false);
+  assert.match(belowCeiling.note, /larger timeout \(suggested: 120m\)/);
+
+  const atCeiling = timeoutRecovery({
+    id: 'codex-2',
+    target: 'codex',
+    timeout: '120m',
+    conversation_id: 'thr-2',
+  });
+  assert.equal(atCeiling.suggested_timeout, '120m');
+  assert.equal(atCeiling.at_timeout_ceiling, true);
+  assert.match(atCeiling.note, /120m hard ceiling/);
+  assert.match(atCeiling.note, /another 120m turn/);
+  assert.doesNotMatch(atCeiling.note, /larger timeout/);
+
+  const flowAtCeiling = timeoutRecovery({
+    id: 'flow-1',
+    target: 'flow',
+    reason: 'hard_timeout',
+    timeout: '120m',
+    flow_specifier: 'review',
+  });
+  assert.equal(flowAtCeiling.at_timeout_ceiling, true);
+  assert.match(flowAtCeiling.note, /120m hard ceiling/);
+  assert.doesNotMatch(flowAtCeiling.note, /larger timeout/);
 });
